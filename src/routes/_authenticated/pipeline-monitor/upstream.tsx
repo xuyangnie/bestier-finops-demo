@@ -532,7 +532,7 @@ function UpstreamMonitorPage() {
                                 <DropdownMenuItem
                                   onClick={() => openJobHistory(job)}
                                 >
-                                  <CalendarClock className='mr-2 h-4 w-4' />
+                                  <CalendarClock className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                   查看 14 天运行历史
                                 </DropdownMenuItem>
                                 {job.hasAiDiagnosis && !isPatched && (
@@ -540,14 +540,14 @@ function UpstreamMonitorPage() {
                                     className='text-destructive focus:text-destructive'
                                     onClick={() => setDiagnoseOpen(true)}
                                   >
-                                    <Sparkles className='mr-2 h-4 w-4' />
+                                    <Sparkles className='mr-2 h-4 w-4 shrink-0 text-destructive' />
                                     AI Check 诊断
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem
                                   onClick={() => setBackfillOpen(true)}
                                 >
-                                  <History className='mr-2 h-4 w-4' />
+                                  <History className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                   回补历史数据
                                 </DropdownMenuItem>
                               </DropdownMenuContent>

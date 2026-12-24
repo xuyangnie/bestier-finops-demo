@@ -1,8 +1,10 @@
 ﻿import { useMemo, useState } from 'react'
+import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Eye,
   FileCheck2,
   FileSpreadsheet,
   History,
@@ -20,8 +22,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -51,6 +55,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -65,12 +75,34 @@ import {
   STANDARD_SKU_OPTIONS,
   type VarianceNature,
 } from './data'
+import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
 import {
   formatUsd,
   getChannelBadgeClass,
   getVarianceNatureBadgeClass,
   getWorkflowStatusBadgeClass,
 } from './utils'
+
+type ExcColKey =
+  | 'relatedDoc'
+  | 'channel'
+  | 'scenario'
+  | 'varianceNature'
+  | 'category'
+  | 'diffAmount'
+  | 'summary'
+  | 'status'
+
+const EXC_COL_LABELS: Record<ExcColKey, string> = {
+  relatedDoc: '关联单据',
+  channel: '渠道',
+  scenario: '对账场景',
+  varianceNature: '差异性质',
+  category: '异常分类',
+  diffAmount: '差异金额',
+  summary: '差异说明',
+  status: '处理状态',
+}
 
 export function ExceptionsPage() {
   const [exceptions, setExceptions] =
@@ -84,6 +116,21 @@ export function ExceptionsPage() {
   const [natureFilter, setNatureFilter] = useState<'all' | VarianceNature>(
     'all'
   )
+  const [visibleCols, setVisibleCols] = useState<Record<ExcColKey, boolean>>({
+    relatedDoc: true,
+    channel: true,
+    scenario: true,
+    varianceNature: true,
+    category: true,
+    diffAmount: true,
+    summary: true,
+    status: true,
+  })
+
+  const toggleCol = (key: ExcColKey) => {
+    setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
   const [excSearch, setExcSearch] = useState('')
   const [selectedExcId, setSelectedExcId] = useState<string | null>(null)
   const [selectedSku, setSelectedSku] = useState<string>('BS-SHELF-004')
@@ -93,23 +140,40 @@ export function ExceptionsPage() {
     [exceptions, selectedExcId]
   )
 
+  const dateScopedExceptions = useMemo(() => {
+    if (!selectedDate) return exceptions
+    const ymd = formatYmd(selectedDate)
+    if (ymd === '2026-02-28') {
+      return exceptions.filter(
+        (e) =>
+          e.status === 'pending' ||
+          e.auditLogs.some((log) => log.timestamp.startsWith(ymd))
+      )
+    }
+    return exceptions.filter(
+      (e) =>
+        e.auditLogs.some((log) => log.timestamp.startsWith(ymd)) ||
+        Boolean(e.resolvedAt?.startsWith(ymd))
+    )
+  }, [exceptions, selectedDate])
+
   const pendingExcCount = useMemo(
-    () => exceptions.filter((e) => e.status === 'pending').length,
-    [exceptions]
+    () => dateScopedExceptions.filter((e) => e.status === 'pending').length,
+    [dateScopedExceptions]
   )
 
   const orphanBlockedCount = useMemo(
     () =>
-      exceptions.filter(
+      dateScopedExceptions.filter(
         (e) => e.actionType === 'sku_mapping' && e.status === 'pending'
       ).length,
-    [exceptions]
+    [dateScopedExceptions]
   )
 
   const skuMappingRate = orphanBlockedCount > 0 ? 99.4 : 100.0
 
   const filteredExceptions = useMemo(() => {
-    return exceptions.filter((item) => {
+    return dateScopedExceptions.filter((item) => {
       if (excFilter !== 'all' && item.status !== excFilter) return false
       if (scenarioFilter !== 'all' && item.scenario !== scenarioFilter)
         return false
@@ -128,7 +192,7 @@ export function ExceptionsPage() {
       }
       return true
     })
-  }, [exceptions, excFilter, scenarioFilter, natureFilter, excSearch])
+  }, [dateScopedExceptions, excFilter, scenarioFilter, natureFilter, excSearch])
 
   const handleOpenException = (exc: ReconciliationException) => {
     setSelectedExcId(exc.id)
@@ -194,30 +258,28 @@ export function ExceptionsPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* Page Header */}
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>差异处理中心</h1>
-              <Badge variant='secondary'>账期 2026-02</Badge>
-              <Badge
-                variant={pendingExcCount > 0 ? 'outline' : 'secondary'}
-                className={
-                  pendingExcCount > 0
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 tabular-nums dark:text-amber-300'
-                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 tabular-nums dark:text-emerald-300'
-                }
-              >
-                {pendingExcCount > 0
-                  ? `${pendingExcCount} 笔待处理`
-                  : '全部已闭环'}
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              按对账场景与财务差异性质（短款 / 长款 / 渠道单边 /
-              尾差）统一归口治理；点击任意差异单滑出右侧抽屉比对单据、执行闭环并留存审计轨迹。
-            </p>
+      <Main className='flex flex-1 flex-col gap-5'>
+        {/* Clean Page Header */}
+        <div className='flex flex-wrap items-center justify-between gap-4'>
+          <div className='flex flex-wrap items-center gap-2.5'>
+            <h1 className='text-2xl font-bold tracking-tight'>差异处理中心</h1>
+            <ReconDatePicker
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              allLabel='2026-02 整月'
+            />
+            <Badge
+              variant={pendingExcCount > 0 ? 'outline' : 'secondary'}
+              className={
+                pendingExcCount > 0
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 tabular-nums dark:text-amber-300'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 tabular-nums dark:text-emerald-300'
+              }
+            >
+              {pendingExcCount > 0
+                ? `${pendingExcCount} 笔待处理`
+                : '全部已闭环'}
+            </Badge>
           </div>
           <Button
             variant='outline'
@@ -337,197 +399,292 @@ export function ExceptionsPage() {
               </Select>
             </div>
 
-            <div className='flex items-center rounded-md border p-0.5'>
-              {(
-                [
-                  { key: 'all', label: '全部' },
-                  { key: 'pending', label: '待处理' },
-                  { key: 'resolved', label: '已闭环' },
-                ] as const
-              ).map((tab) => (
-                <Button
-                  key={tab.key}
-                  size='sm'
-                  variant={excFilter === tab.key ? 'secondary' : 'ghost'}
-                  className='h-7 px-3 text-xs'
-                  onClick={() => setExcFilter(tab.key)}
-                >
-                  {tab.label}
-                </Button>
-              ))}
+            <div className='flex items-center gap-2'>
+              <div className='flex items-center rounded-md border p-0.5'>
+                {(
+                  [
+                    { key: 'all', label: '全部' },
+                    { key: 'pending', label: '待处理' },
+                    { key: 'resolved', label: '已闭环' },
+                  ] as const
+                ).map((tab) => (
+                  <Button
+                    key={tab.key}
+                    size='sm'
+                    variant={excFilter === tab.key ? 'secondary' : 'ghost'}
+                    className='h-7 px-3 text-xs'
+                    onClick={() => setExcFilter(tab.key)}
+                  >
+                    {tab.label}
+                  </Button>
+                ))}
+              </div>
+
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1.5 text-xs'
+                  >
+                    <MixerHorizontalIcon className='h-3.5 w-3.5' />
+                    列设置
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' className='w-40'>
+                  <DropdownMenuLabel className='text-xs'>
+                    显示列
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {(Object.keys(EXC_COL_LABELS) as ExcColKey[]).map((colKey) => (
+                    <DropdownMenuCheckboxItem
+                      key={colKey}
+                      className='text-xs'
+                      checked={visibleCols[colKey]}
+                      onCheckedChange={() => toggleCol(colKey)}
+                    >
+                      {EXC_COL_LABELS[colKey]}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
-          <div className='rounded-md border bg-card'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>业务单号 / 关联单据</TableHead>
-                  <TableHead>渠道与对账场景</TableHead>
-                  <TableHead>差异性质 / 分类</TableHead>
-                  <TableHead className='text-right'>差异金额 (USD)</TableHead>
-                  <TableHead className='hidden xl:table-cell'>
-                    差异说明
-                  </TableHead>
-                  <TableHead>处理状态</TableHead>
-                  <TableHead className='text-right'>操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredExceptions.map((exc) => (
-                  <TableRow
-                    key={exc.id}
-                    className='cursor-pointer hover:bg-muted/50'
-                    onClick={() => handleOpenException(exc)}
-                  >
-                    <TableCell>
-                      <div className='font-mono text-sm font-medium'>
-                        {exc.orderNo}
-                      </div>
-                      <div className='text-xs text-muted-foreground'>
-                        {exc.relatedDocNo}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex items-center gap-1.5'>
-                        <span className='text-sm'>{exc.channelName}</span>
-                        <Badge
-                          variant='outline'
-                          className={`text-[11px] ${getChannelBadgeClass(exc.channelMode)}`}
-                        >
-                          {exc.channelMode}
-                        </Badge>
-                      </div>
-                      <div className='mt-0.5 text-xs text-muted-foreground'>
-                        {exc.scenario}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex flex-wrap items-center gap-1.5'>
-                        <Badge
-                          variant='outline'
-                          className={`text-[11px] ${getVarianceNatureBadgeClass(exc.varianceNature)}`}
-                        >
-                          {exc.varianceNature}
-                        </Badge>
-                        <Badge variant='secondary' className='font-normal'>
-                          {exc.category}
-                        </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell className='text-right font-mono font-semibold tabular-nums'>
-                      <span
-                        className={
-                          exc.status === 'resolved'
-                            ? 'text-muted-foreground'
-                            : exc.diffAmountUsd < 0
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                        }
-                      >
-                        {formatUsd(exc.diffAmountUsd, true)}
-                      </span>
-                    </TableCell>
-                    <TableCell className='hidden max-w-xs truncate text-sm text-muted-foreground xl:table-cell'>
-                      {exc.summary}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant='outline'
-                        className={getWorkflowStatusBadgeClass(
-                          exc.workflowStatus
-                        )}
-                      >
-                        {exc.workflowStatus}
-                      </Badge>
-                    </TableCell>
-                    <TableCell
-                      className='text-right'
-                      onClick={(e) => e.stopPropagation()}
+          <TooltipProvider delayDuration={150}>
+            <div className='overflow-x-auto rounded-md border bg-card'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>业务单号</TableHead>
+                    {visibleCols.relatedDoc && <TableHead>关联单据</TableHead>}
+                    {visibleCols.channel && <TableHead>渠道</TableHead>}
+                    {visibleCols.scenario && <TableHead>对账场景</TableHead>}
+                    {visibleCols.varianceNature && (
+                      <TableHead>差异性质</TableHead>
+                    )}
+                    {visibleCols.category && <TableHead>异常分类</TableHead>}
+                    {visibleCols.diffAmount && (
+                      <TableHead className='text-right'>差异金额</TableHead>
+                    )}
+                    {visibleCols.summary && <TableHead>差异说明</TableHead>}
+                    {visibleCols.status && <TableHead>处理状态</TableHead>}
+                    <TableHead className='text-right'>操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredExceptions.map((exc) => (
+                    <TableRow
+                      key={exc.id}
+                      className='cursor-pointer hover:bg-muted/50'
+                      onClick={() => handleOpenException(exc)}
                     >
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            className='h-8 w-8'
-                            onClick={(e) => e.stopPropagation()}
-                            aria-label='操作'
+                      <TableCell className='font-mono text-xs font-medium'>
+                        {exc.orderNo}
+                      </TableCell>
+                      {visibleCols.relatedDoc && (
+                        <TableCell className='max-w-[160px]'>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className='block truncate font-mono text-xs text-muted-foreground'>
+                                {exc.relatedDocNo}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='p-2 text-xs'>
+                              {exc.relatedDocNo}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                      )}
+                      {visibleCols.channel && (
+                        <TableCell>
+                          <div className='flex items-center gap-1.5'>
+                            <span className='text-xs'>{exc.channelName}</span>
+                            <Badge
+                              variant='outline'
+                              className={`text-[10px] ${getChannelBadgeClass(exc.channelMode)}`}
+                            >
+                              {exc.channelMode}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                      )}
+                      {visibleCols.scenario && (
+                        <TableCell className='text-xs text-muted-foreground'>
+                          {exc.scenario}
+                        </TableCell>
+                      )}
+                      {visibleCols.varianceNature && (
+                        <TableCell>
+                          <Badge
+                            variant='outline'
+                            className={`text-[11px] ${getVarianceNatureBadgeClass(exc.varianceNature)}`}
                           >
-                            <MoreHorizontal className='h-4 w-4' />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align='end' className='w-44'>
-                          <DropdownMenuItem
-                            onClick={() => handleOpenException(exc)}
+                            {exc.varianceNature}
+                          </Badge>
+                        </TableCell>
+                      )}
+                      {visibleCols.category && (
+                        <TableCell>
+                          <Badge
+                            variant='secondary'
+                            className='text-[11px] font-normal'
                           >
-                            查看对比与处理
-                          </DropdownMenuItem>
-                          {exc.status === 'pending' && (
-                            <>
-                              <DropdownMenuSeparator />
-                              {exc.actionType === 'sku_mapping' ? (
-                                <DropdownMenuItem
-                                  onClick={() => handleOpenException(exc)}
-                                >
-                                  补录 SKU 映射
-                                </DropdownMenuItem>
-                              ) : (
+                            {exc.category}
+                          </Badge>
+                        </TableCell>
+                      )}
+                      {visibleCols.diffAmount && (
+                        <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                          <span
+                            className={
+                              exc.status === 'resolved'
+                                ? 'text-muted-foreground'
+                                : exc.diffAmountUsd < 0
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                            }
+                          >
+                            {formatUsd(exc.diffAmountUsd, true)}
+                          </span>
+                        </TableCell>
+                      )}
+                      {visibleCols.summary && (
+                        <TableCell className='max-w-[200px]'>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className='block truncate text-xs text-muted-foreground'>
+                                {exc.summary}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='max-w-sm p-2.5'>
+                              <p className='text-xs leading-relaxed'>
+                                {exc.summary}
+                              </p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                      )}
+                      {visibleCols.status && (
+                        <TableCell>
+                          <Badge
+                            variant='outline'
+                            className={`text-[11px] ${getWorkflowStatusBadgeClass(exc.workflowStatus)}`}
+                          >
+                            {exc.workflowStatus}
+                          </Badge>
+                        </TableCell>
+                      )}
+                      <TableCell
+                        className='text-right'
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='icon'
+                              className='h-8 w-8'
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label='操作'
+                            >
+                              <MoreHorizontal className='h-4 w-4' />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end' className='w-44'>
+                            <DropdownMenuItem
+                              onClick={() => handleOpenException(exc)}
+                            >
+                              <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                              查看对比与处理
+                            </DropdownMenuItem>
+                            {exc.status === 'pending' && (
+                              <>
+                                <DropdownMenuSeparator />
+                                {exc.actionType === 'sku_mapping' ? (
+                                  <DropdownMenuItem
+                                    onClick={() => handleOpenException(exc)}
+                                  >
+                                    <Link2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                    补录 SKU 映射
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      handleTransitionException(exc, {
+                                        nextStatus: 'resolved',
+                                        nextWorkflowStatus: '已闭环',
+                                        actionLabel: '确认勾稽闭环',
+                                        referenceDoc: exc.relatedDocNo,
+                                        note:
+                                          exc.actionType === 'backfill'
+                                            ? '已确认勾稽 2026-02-04 已知部分退款 REF-202602-104（-$30.00，退货数 0），归入 2026-02 销售退回与折让且不重复生单'
+                                            : `财务已核验单据 ${exc.orderNo} 勾稽证据并完成业财闭环`,
+                                        toastTitle: '已确认勾稽闭环',
+                                        toastDesc: `单据 ${exc.orderNo} 已标记为已闭环，关联凭证已解锁。`,
+                                      })
+                                    }
+                                  >
+                                    <CheckCircle2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                    确认勾稽闭环
+                                  </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem
                                   onClick={() =>
                                     handleTransitionException(exc, {
-                                      nextStatus: 'resolved',
-                                      nextWorkflowStatus: '已闭环',
-                                      actionLabel: '确认勾稽闭环',
-                                      referenceDoc: exc.relatedDocNo,
-                                      note:
-                                        exc.actionType === 'backfill'
-                                          ? '已确认勾稽 2026-02-04 已知部分退款 REF-202602-104（-$30.00，退货数 0），归入 2026-02 销售退回与折让且不重复生单'
-                                          : `财务已核验单据 ${exc.orderNo} 勾稽证据并完成业财闭环`,
-                                      toastTitle: '已确认勾稽闭环',
-                                      toastDesc: `单据 ${exc.orderNo} 已标记为已闭环，关联凭证已解锁。`,
+                                      nextStatus: 'pending',
+                                      nextWorkflowStatus: '跨日挂账 (7天)',
+                                      actionLabel: '跨日挂账 (7天)',
+                                      referenceDoc: `SUSP-${exc.orderNo}`,
+                                      note: '因跨期/清算在途时间差，暂挂其他应收/应付过渡科目 7 天，到期自动复核提醒',
+                                      toastTitle: '已转入跨日挂账 (7天)',
+                                      toastDesc: `单据 ${exc.orderNo} 已挂账跟踪，7 天后未自动平账将升级预警。`,
                                     })
                                   }
                                 >
-                                  确认勾稽闭环
+                                  <Clock className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                  跨日挂账 (7天)
                                 </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  handleTransitionException(exc, {
-                                    nextStatus: 'pending',
-                                    nextWorkflowStatus: '跨日挂账 (7天)',
-                                    actionLabel: '跨日挂账 (7天)',
-                                    referenceDoc: `SUSP-${exc.orderNo}`,
-                                    note: '因跨期/清算在途时间差，暂挂其他应收/应付过渡科目 7 天，到期自动复核提醒',
-                                    toastTitle: '已转入跨日挂账 (7天)',
-                                    toastDesc: `单据 ${exc.orderNo} 已挂账跟踪，7 天后未自动平账将升级预警。`,
-                                  })
-                                }
-                              >
-                                跨日挂账 (7天)
-                              </DropdownMenuItem>
-                            </>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {filteredExceptions.length === 0 && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={10}
+                        className='h-24 text-center text-sm text-muted-foreground'
+                      >
+                        <div className='flex flex-col items-center justify-center gap-2'>
+                          <span>
+                            {selectedDate
+                              ? `${formatYmd(selectedDate)} 暂无匹配的对账差异记录`
+                              : '当前筛选条件下暂无对账差异记录'}
+                          </span>
+                          {selectedDate && (
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='sm'
+                              className='h-7 text-xs'
+                              onClick={() => setSelectedDate(undefined)}
+                            >
+                              查看 2026-02 整月
+                            </Button>
                           )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filteredExceptions.length === 0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className='h-24 text-center text-sm text-muted-foreground'
-                    >
-                      当前筛选条件下暂无对账差异记录
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TooltipProvider>
         </div>
       </Main>
 

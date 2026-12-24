@@ -1,5 +1,6 @@
 ﻿import { useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,14 +18,16 @@ import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -53,6 +56,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -71,6 +80,29 @@ export const Route = createFileRoute(
   component: ReconJobsMonitorPage,
 })
 
+type ReconColKey =
+  | 'description'
+  | 'channel'
+  | 'cycle'
+  | 'schedule'
+  | 'gate'
+  | 'matched'
+  | 'duration'
+  | 'lastRunAt'
+  | 'status'
+
+const RECON_COL_LABELS: Record<ReconColKey, string> = {
+  description: '描述',
+  channel: '渠道',
+  cycle: '周期',
+  schedule: '调度频率',
+  gate: '门禁校验',
+  matched: '匹配 / 异常',
+  duration: '耗时',
+  lastRunAt: '最近执行',
+  status: '状态',
+}
+
 function ReconJobsMonitorPage() {
   const navigate = useNavigate()
   const [jobs, setJobs] = useState<ReconJob[]>(INITIAL_RECON_JOBS)
@@ -79,6 +111,21 @@ function ReconJobsMonitorPage() {
   const [manualDialogOpen, setManualDialogOpen] = useState(false)
   const [manualPeriod, setManualPeriod] = useState('2026-02')
   const [manualScope, setManualScope] = useState('3P')
+  const [visibleCols, setVisibleCols] = useState<Record<ReconColKey, boolean>>({
+    description: true,
+    channel: true,
+    cycle: true,
+    schedule: false,
+    gate: true,
+    matched: true,
+    duration: true,
+    lastRunAt: false,
+    status: true,
+  })
+
+  const toggleCol = (key: ReconColKey) => {
+    setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
 
   const blockedCount = useMemo(
     () => jobs.filter((j) => j.status === 'Blocked').length,
@@ -216,20 +263,10 @@ function ReconJobsMonitorPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
+      <Main className='flex flex-1 flex-col gap-5'>
         {/* 标题行与操作栏 */}
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>对账任务调度</h1>
-              <Badge variant='outline' className='font-normal tabular-nums'>
-                账期：2026-02
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              监控日对账、双周结算对账、月结对账与完整性门禁校验调度状态，支持手动发起与单任务重跑
-            </p>
-          </div>
+        <div className='flex flex-wrap items-center justify-between gap-4'>
+          <h1 className='text-2xl font-bold tracking-tight'>对账任务调度</h1>
           <div className='flex flex-wrap items-center gap-2'>
             <Button
               variant='outline'
@@ -263,20 +300,48 @@ function ReconJobsMonitorPage() {
         <Card>
           <CardHeader className='pb-3'>
             <div className='flex flex-wrap items-center justify-between gap-3'>
-              <div>
-                <CardTitle className='text-base'>对账引擎调度列表</CardTitle>
-                <CardDescription className='mt-1'>
-                  跑批前自动执行完整性门禁校验；若上游 ODS 缺失则自动阻断，防止产出残缺对账结论
-                </CardDescription>
-              </div>
-              <div className='relative w-60'>
-                <SearchIcon className='pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
-                <Input
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder='搜索对账任务或渠道...'
-                  className='h-8 pl-8 text-xs'
-                />
+              <CardTitle className='text-base'>对账引擎调度列表</CardTitle>
+              <div className='flex flex-wrap items-center gap-2'>
+                <div className='relative w-56'>
+                  <SearchIcon className='pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
+                  <Input
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder='搜索对账任务或渠道...'
+                    className='h-8 pl-8 text-xs'
+                  />
+                </div>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      className='h-8 gap-1.5 text-xs'
+                    >
+                      <MixerHorizontalIcon className='h-3.5 w-3.5' />
+                      列设置
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align='end' className='w-40'>
+                    <DropdownMenuLabel className='text-xs'>
+                      显示列
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {(Object.keys(RECON_COL_LABELS) as ReconColKey[]).map(
+                      (colKey) => (
+                        <DropdownMenuCheckboxItem
+                          key={colKey}
+                          className='text-xs'
+                          checked={visibleCols[colKey]}
+                          onCheckedChange={() => toggleCol(colKey)}
+                        >
+                          {RECON_COL_LABELS[colKey]}
+                        </DropdownMenuCheckboxItem>
+                      )
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
 
@@ -304,133 +369,184 @@ function ReconJobsMonitorPage() {
           </CardHeader>
 
           <CardContent className='p-0'>
-            <div className='overflow-x-auto'>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className='pl-6'>对账任务与说明</TableHead>
-                    <TableHead>周期 / 频率</TableHead>
-                    <TableHead>对账前门禁校验</TableHead>
-                    <TableHead className='text-right'>匹配 / 异常</TableHead>
-                    <TableHead className='text-right'>耗时</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead className='pr-6 text-right'>操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredJobs.map((job) => (
-                    <TableRow
-                      key={job.id}
-                      className={
-                        job.status === 'Blocked'
-                          ? 'bg-rose-500/5 hover:bg-rose-500/10'
-                          : undefined
-                      }
-                    >
-                      <TableCell className='max-w-[360px] pl-6'>
-                        <div className='flex items-center gap-2'>
-                          <span className='font-mono text-xs font-semibold'>
-                            {job.name}
-                          </span>
-                          <Badge variant='secondary' className='text-[11px]'>
-                            {job.channel}
-                          </Badge>
-                        </div>
-                        <div className='mt-0.5 text-xs text-muted-foreground'>
-                          {job.summary}
-                        </div>
-                        {job.blockedBy && (
-                          <div className='mt-1 inline-flex items-center gap-1 rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[11px] text-rose-700 dark:text-rose-400'>
-                            <ShieldAlert className='h-3 w-3 shrink-0' />
-                            <span>阻断源：{job.blockedBy}</span>
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className='text-xs font-medium'>{job.cycle}</div>
-                        <div className='mt-0.5 text-[11px] text-muted-foreground tabular-nums'>
-                          {job.schedule}
-                        </div>
-                      </TableCell>
-                      <TableCell className='max-w-[240px]'>
-                        <div className='flex flex-col items-start gap-1'>
-                          {renderGateBadge(job.gateStatus)}
-                          <span className='text-[11px] text-muted-foreground'>
-                            {job.gateDetail}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
-                        <span className='font-medium text-emerald-700 dark:text-emerald-400'>
-                          {job.matchedCount.toLocaleString()}
-                        </span>
-                        <span className='mx-1 text-muted-foreground'>/</span>
-                        <span
-                          className={
-                            job.exceptionCount > 0
-                              ? 'font-semibold text-rose-700 dark:text-rose-400'
-                              : 'text-muted-foreground'
-                          }
-                        >
-                          {job.exceptionCount}
-                        </span>
-                      </TableCell>
-                      <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
-                        <div>{job.duration}</div>
-                        <div className='mt-0.5 text-[11px] text-muted-foreground'>
-                          {job.lastRunAt}
-                        </div>
-                      </TableCell>
-                      <TableCell>{renderStatusBadge(job.status)}</TableCell>
-                      <TableCell className='pr-6 text-right'>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='h-8 w-8'
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label='操作'
-                            >
-                              <MoreHorizontal className='h-4 w-4' />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align='end' className='w-44'>
-                            <DropdownMenuItem
-                              onClick={() => handleRerunJob(job)}
-                            >
-                              <RotateCcw className='mr-2 h-4 w-4' />
-                              重新执行对账
-                            </DropdownMenuItem>
-                            {job.status === 'Blocked' && (
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate({ to: '/pipeline-monitor/upstream' })
-                                }
-                              >
-                                <ShieldAlert className='mr-2 h-4 w-4' />
-                                查看上游阻断
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {filteredJobs.length === 0 && (
+            <TooltipProvider delayDuration={150}>
+              <div className='overflow-x-auto'>
+                <Table>
+                  <TableHeader>
                     <TableRow>
-                      <TableCell
-                        colSpan={7}
-                        className='py-8 text-center text-sm text-muted-foreground'
-                      >
-                        未找到匹配的对账调度任务
-                      </TableCell>
+                      <TableHead className='pl-6'>任务名称</TableHead>
+                      {visibleCols.description && <TableHead>描述</TableHead>}
+                      {visibleCols.channel && <TableHead>渠道</TableHead>}
+                      {visibleCols.cycle && <TableHead>周期</TableHead>}
+                      {visibleCols.schedule && <TableHead>调度频率</TableHead>}
+                      {visibleCols.gate && <TableHead>门禁校验</TableHead>}
+                      {visibleCols.matched && (
+                        <TableHead className='text-right'>匹配 / 异常</TableHead>
+                      )}
+                      {visibleCols.duration && (
+                        <TableHead className='text-right'>耗时</TableHead>
+                      )}
+                      {visibleCols.lastRunAt && <TableHead>最近执行</TableHead>}
+                      {visibleCols.status && <TableHead>状态</TableHead>}
+                      <TableHead className='pr-6 text-right'>操作</TableHead>
                     </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredJobs.map((job) => (
+                      <TableRow
+                        key={job.id}
+                        className={
+                          job.status === 'Blocked'
+                            ? 'bg-rose-500/5 hover:bg-rose-500/10'
+                            : undefined
+                        }
+                      >
+                        <TableCell className='pl-6 font-mono text-xs font-semibold'>
+                          {job.name}
+                        </TableCell>
+                        {visibleCols.description && (
+                          <TableCell className='max-w-[200px]'>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span
+                                  className={`block truncate text-xs ${
+                                    job.blockedBy
+                                      ? 'text-rose-700 dark:text-rose-400'
+                                      : 'text-muted-foreground'
+                                  }`}
+                                >
+                                  {job.blockedBy
+                                    ? `阻断源：${job.blockedBy}`
+                                    : job.summary}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side='top'
+                                className='max-w-sm space-y-1.5 p-3'
+                              >
+                                <p className='text-xs leading-relaxed'>
+                                  {job.summary}
+                                </p>
+                                {job.blockedBy && (
+                                  <p className='border-t border-white/15 pt-1.5 font-mono text-[11px] text-rose-300'>
+                                    阻断源：{job.blockedBy}
+                                  </p>
+                                )}
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                        )}
+                        {visibleCols.channel && (
+                          <TableCell>
+                            <Badge variant='secondary' className='text-[11px]'>
+                              {job.channel}
+                            </Badge>
+                          </TableCell>
+                        )}
+                        {visibleCols.cycle && (
+                          <TableCell className='text-xs'>{job.cycle}</TableCell>
+                        )}
+                        {visibleCols.schedule && (
+                          <TableCell className='text-xs text-muted-foreground tabular-nums'>
+                            {job.schedule}
+                          </TableCell>
+                        )}
+                        {visibleCols.gate && (
+                          <TableCell>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className='inline-flex cursor-default'>
+                                  {renderGateBadge(job.gateStatus)}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side='top' className='max-w-xs p-2.5'>
+                                <p className='text-xs leading-relaxed'>
+                                  {job.gateDetail}
+                                </p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                        )}
+                        {visibleCols.matched && (
+                          <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
+                            <span className='font-medium text-emerald-700 dark:text-emerald-400'>
+                              {job.matchedCount.toLocaleString()}
+                            </span>
+                            <span className='mx-1 text-muted-foreground'>/</span>
+                            <span
+                              className={
+                                job.exceptionCount > 0
+                                  ? 'font-semibold text-rose-700 dark:text-rose-400'
+                                  : 'text-muted-foreground'
+                              }
+                            >
+                              {job.exceptionCount}
+                            </span>
+                          </TableCell>
+                        )}
+                        {visibleCols.duration && (
+                          <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
+                            {job.duration}
+                          </TableCell>
+                        )}
+                        {visibleCols.lastRunAt && (
+                          <TableCell className='text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
+                            {job.lastRunAt}
+                          </TableCell>
+                        )}
+                        {visibleCols.status && (
+                          <TableCell>{renderStatusBadge(job.status)}</TableCell>
+                        )}
+                        <TableCell className='pr-6 text-right'>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                className='h-8 w-8'
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label='操作'
+                              >
+                                <MoreHorizontal className='h-4 w-4' />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align='end' className='w-44'>
+                              <DropdownMenuItem
+                                onClick={() => handleRerunJob(job)}
+                              >
+                                <RotateCcw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                重新执行对账
+                              </DropdownMenuItem>
+                              {job.status === 'Blocked' && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    navigate({ to: '/pipeline-monitor/upstream' })
+                                  }
+                                >
+                                  <ShieldAlert className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                  查看上游阻断
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {filteredJobs.length === 0 && (
+                      <TableRow>
+                        <TableCell
+                          colSpan={11}
+                          className='py-8 text-center text-sm text-muted-foreground'
+                        >
+                          未找到匹配的对账调度任务
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </TooltipProvider>
           </CardContent>
         </Card>
       </Main>

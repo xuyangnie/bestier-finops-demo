@@ -6,6 +6,13 @@ export type ReconciliationScenario =
   | '商超应收'
   | '海外仓与物流'
 
+export type RawBillCategory =
+  | '内部业务账单'
+  | '电商平台账单'
+  | '商超账单'
+  | '物流与海外仓账单'
+  | '资金与银行流水'
+
 export type VarianceNature = '短款' | '长款' | '渠道单边' | '尾差'
 
 export type ExceptionCategory =
@@ -87,9 +94,15 @@ export interface RawBill {
   billTitle: string
   channelName: string
   channelMode: ChannelMode
+  billCategory: RawBillCategory
   scenario: ReconciliationScenario
   period: string
-  ingestSource: 'API 自动拉取' | 'SFTP 定时同步' | 'EDI / PDF 解析' | '手工上传'
+  ingestSource:
+    | '中台同步快照'
+    | 'API 自动拉取'
+    | 'SFTP 定时同步'
+    | 'EDI / PDF 解析'
+    | '手工上传'
   receivedAt: string
   rowCount: number
   totalAmountUsd: number
@@ -762,11 +775,155 @@ export const INITIAL_VOUCHERS: VoucherDraft[] = [
 
 export const INITIAL_RAW_BILLS: RawBill[] = [
   {
+    id: 'BILL-000A',
+    fileName: 'OMS-ORDER-REFUND-202602.parquet',
+    billTitle: '自研业务中台 2026-02 全渠道订单与退款明细快照',
+    channelName: '自研 OMS 中台',
+    channelMode: '3P',
+    billCategory: '内部业务账单',
+    scenario: '交易与退款',
+    period: '2026-02',
+    ingestSource: '中台同步快照',
+    receivedAt: '2026-02-28 05:45',
+    rowCount: 7957,
+    totalAmountUsd: 1480000.0,
+    gateStatus: 'passed',
+    relatedExceptionOrderNo: 'AMZ-202601-8801',
+    checks: [
+      {
+        key: 'fileComplete',
+        label: '文件齐全',
+        passed: true,
+        detail: '2026-02 全月 28 天业务中台订单/退款增量快照完整到达。',
+      },
+      {
+        key: 'dedupCheck',
+        label: '去重校验',
+        passed: true,
+        detail: 'oms_order_id + refund_id 联合主键去重通过，重复行 0 条。',
+      },
+      {
+        key: 'detailMatchesSummary',
+        label: '明细=汇总',
+        passed: true,
+        detail: '7,957 笔有效成交净额 $1,480,000.00 与中台日结汇总完全一致。',
+      },
+      {
+        key: 'schemaParse',
+        label: 'Schema 解析',
+        passed: true,
+        detail: '命中内部中台标准契约 oms_order_event_v3。',
+      },
+    ],
+    previewColumns: [
+      'oms_order_id',
+      'channel',
+      'event_type',
+      'sku',
+      'net_amount_usd',
+      'biz_date',
+    ],
+    previewRows: [
+      {
+        oms_order_id: 'AMZ-202601-8801',
+        channel: 'Amazon US (3P)',
+        event_type: 'PartialRefund (REF-202602-104)',
+        sku: 'BS-DESK-001',
+        net_amount_usd: '-$30.00',
+        biz_date: '2026-02-04',
+      },
+      {
+        oms_order_id: 'WFR-202602-3319',
+        channel: 'Wayfair US (DSV)',
+        event_type: 'PO Shipment',
+        sku: 'BS-TV-003',
+        net_amount_usd: '$202.40',
+        biz_date: '2026-02-12',
+      },
+      {
+        oms_order_id: 'WMT-DI-202602-007',
+        channel: 'Walmart DI',
+        event_type: 'FOB Invoice',
+        sku: 'BS-CAB-002',
+        net_amount_usd: '$28,400.00',
+        biz_date: '2026-02-18',
+      },
+    ],
+  },
+  {
+    id: 'BILL-000B',
+    fileName: 'WMS-SHIP-BOM-202602.parquet',
+    billTitle: '自研业务中台 2026-02 拆箱包裹发货与免费补发单',
+    channelName: '自研 WMS 中台',
+    channelMode: '3P',
+    billCategory: '内部业务账单',
+    scenario: '海外仓与物流',
+    period: '2026-02',
+    ingestSource: '中台同步快照',
+    receivedAt: '2026-02-28 05:47',
+    rowCount: 11420,
+    totalAmountUsd: 195600.0,
+    gateStatus: 'passed',
+    checks: [
+      {
+        key: 'fileComplete',
+        label: '文件齐全',
+        passed: true,
+        detail: '美西/美东海外仓出库单与一单多箱 BOM 轨迹完整同步。',
+      },
+      {
+        key: 'dedupCheck',
+        label: '去重校验',
+        passed: true,
+        detail: 'package_no + tracking_no 去重通过，重复行 0 条。',
+      },
+      {
+        key: 'detailMatchesSummary',
+        label: '明细=汇总',
+        passed: true,
+        detail: '11,420 个包裹预估尾程与补发成本 $195,600.00 校验一致。',
+      },
+      {
+        key: 'schemaParse',
+        label: 'Schema 解析',
+        passed: true,
+        detail: '命中内部仓储发货契约 wms_package_bom_v2。',
+      },
+    ],
+    previewColumns: [
+      'package_no',
+      'oms_order_id',
+      'box_type',
+      'sku',
+      'est_cost_usd',
+      'ship_date',
+    ],
+    previewRows: [
+      {
+        package_no: 'PKG-8801-D',
+        oms_order_id: 'AMZ-202601-8801',
+        box_type: '破损免费补发配件箱',
+        sku: 'BS-DESK-001',
+        est_cost_usd: '$25.00',
+        ship_date: '2026-02-03',
+      },
+      {
+        package_no: 'PKG-3319-A',
+        oms_order_id: 'WFR-202602-3319',
+        box_type: '双箱主件 (1/2)',
+        sku: 'BS-TV-003',
+        est_cost_usd: '$18.50',
+        ship_date: '2026-02-12',
+      },
+    ],
+  },
+  {
     id: 'BILL-001',
     fileName: 'SET-AMZ-202602-01.csv',
     billTitle: 'Amazon US 2026-02 平台结算单',
     channelName: 'Amazon US',
     channelMode: '3P',
+    billCategory: '电商平台账单',
     scenario: '结算与资金',
     period: '2026-02',
     ingestSource: 'API 自动拉取',
@@ -850,6 +1007,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: 'Amazon US 2026-02 订单与退款流水',
     channelName: 'Amazon US',
     channelMode: '3P',
+    billCategory: '电商平台账单',
     scenario: '交易与退款',
     period: '2026-02',
     ingestSource: 'API 自动拉取',
@@ -925,6 +1083,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: 'Wayfair US DSV 2026-02 结算账单',
     channelName: 'Wayfair US',
     channelMode: 'DSV',
+    billCategory: '商超账单',
     scenario: '商超应收',
     period: '2026-02',
     ingestSource: 'SFTP 定时同步',
@@ -1003,6 +1162,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: 'Walmart DI 付款通知与直采发票清单',
     channelName: 'Walmart DI Vendor',
     channelMode: 'DI',
+    billCategory: '商超账单',
     scenario: '商超应收',
     period: '2026-02',
     ingestSource: 'EDI / PDF 解析',
@@ -1077,6 +1237,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: 'Stripe / Shopify 独立站资金清算流水',
     channelName: 'Shopify',
     channelMode: 'DTC',
+    billCategory: '资金与银行流水',
     scenario: '结算与资金',
     period: '2026-02',
     ingestSource: 'API 自动拉取',
@@ -1144,6 +1305,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: '美西海外仓 2026-02 作业与库租账单',
     channelName: '美西海外仓 WMS',
     channelMode: '3P',
+    billCategory: '物流与海外仓账单',
     scenario: '海外仓与物流',
     period: '2026-02',
     ingestSource: '手工上传',
@@ -1211,6 +1373,7 @@ export const INITIAL_RAW_BILLS: RawBill[] = [
     billTitle: 'FedEx 2026-02 尾程派送与补发物流账单',
     channelName: 'FedEx Ground',
     channelMode: '3P',
+    billCategory: '物流与海外仓账单',
     scenario: '海外仓与物流',
     period: '2026-02',
     ingestSource: 'SFTP 定时同步',

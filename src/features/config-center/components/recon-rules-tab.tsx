@@ -372,7 +372,7 @@ export function ReconRulesTab({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end' className='w-44'>
                       <DropdownMenuItem onClick={() => handleOpenEdit(rule)}>
-                        <Settings2 className='mr-2 h-4 w-4' />
+                        <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                         编辑对账规则
                       </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -1,73 +1,233 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
-  ArrowUpRight,
+  AlertTriangle,
   Calendar,
   CheckCircle2,
   Clock,
   Download,
+  FileSearch,
+  FileSpreadsheet,
+  GitBranch,
+  MoreHorizontal,
   Scale,
+  Search as SearchIcon,
+  ShieldAlert,
   ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { DAILY_REPORT_ROWS, MONTHLY_REPORT_ROWS } from './data'
-import { formatUsd, getChannelBadgeClass } from './utils'
+import {
+  FullChainDrawer,
+  type FullChainTarget,
+} from './components/full-chain-drawer'
+import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
+import {
+  BusinessReconTable,
+  FundingReconTable,
+  SettlementReconTable,
+} from './components/three-layer-tables'
+import {
+  buildThreeLayerSnapshot,
+  type ReconLayer,
+} from './three-layer-data'
+import { getChannelBadgeClass } from './utils'
 
-type ReportPeriodType = 'monthly' | 'daily'
+type CenterTab = 'overview' | ReconLayer
+type ReportPeriodType = 'daily' | 'monthly'
+
+type OverviewColKey =
+  | 'entity'
+  | 'currency'
+  | 'completeness'
+  | 'business'
+  | 'settlement'
+  | 'funding'
+  | 'aging'
+  | 'note'
+
+const OVERVIEW_COL_LABELS: Record<OverviewColKey, string> = {
+  entity: '主体',
+  currency: '币种',
+  completeness: '账单完整性',
+  business: '业务对账 (平/差)',
+  settlement: '结算对账 (平/差)',
+  funding: '资金对账 (平/未达)',
+  aging: '超 7 天未平',
+  note: '说明',
+}
+
+const DEMO_DATES = [
+  { label: '02-16 (跨日挂账)', date: new Date(2026, 1, 16) },
+  { label: '02-17 (部分到账)', date: new Date(2026, 1, 17) },
+  { label: '02-18 (演示日)', date: new Date(2026, 1, 18) },
+]
 
 export function ReportsPage() {
-  const [reportType, setReportType] = useState<ReportPeriodType>('monthly')
+  const [activeTab, setActiveTab] = useState<CenterTab>('overview')
+  const [reportType, setReportType] = useState<ReportPeriodType>('daily')
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date(2026, 1, 18))
+  const [appealedSettlements, setAppealedSettlements] = useState<
+    Record<string, boolean>
+  >({})
 
-  const rows =
-    reportType === 'monthly' ? MONTHLY_REPORT_ROWS : DAILY_REPORT_ROWS
+  // Quick full-chain lookup state
+  const [chainQuery, setChainQuery] = useState('')
+  const [fullChainOpen, setFullChainOpen] = useState(false)
+  const [fullChainTarget, setFullChainTarget] =
+    useState<FullChainTarget | null>(null)
 
-  const summary = useMemo(() => {
-    const totalBusiness = rows.reduce((acc, r) => acc + r.businessAmountUsd, 0)
-    const totalExternal = rows.reduce((acc, r) => acc + r.externalAmountUsd, 0)
-    const netDiff = rows.reduce((acc, r) => acc + r.diffAmountUsd, 0)
-    const aging0to7 = rows.reduce((acc, r) => acc + r.aging0to7, 0)
-    const aging8to30 = rows.reduce((acc, r) => acc + r.aging8to30, 0)
-    const agingOver30 = rows.reduce((acc, r) => acc + r.agingOver30, 0)
-    const overallMatchRate = reportType === 'monthly' ? 99.4 : 99.8
+  // Deep-link filter handoff when jumping from Overview into a layer tab
+  const [layerFilterKey, setLayerFilterKey] = useState(0)
+  const [handoffChannel, setHandoffChannel] = useState<string>('ALL')
+  const [handoffDiffOnly, setHandoffDiffOnly] = useState<boolean>(false)
+
+  // Overview search & column visibility
+  const [overviewSearch, setOverviewSearch] = useState('')
+  const [visibleCols, setVisibleCols] = useState<
+    Record<OverviewColKey, boolean>
+  >({
+    entity: true,
+    currency: true,
+    completeness: true,
+    business: true,
+    settlement: true,
+    funding: true,
+    aging: false,
+    note: true,
+  })
+
+  const toggleCol = (key: OverviewColKey) => {
+    setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const asOfDate =
+    reportType === 'monthly' ? '2026-02-28' : formatYmd(selectedDate)
+
+  const snapshot = useMemo(
+    () => buildThreeLayerSnapshot(asOfDate, appealedSettlements),
+    [asOfDate, appealedSettlements]
+  )
+
+  const filteredOverviewRows = useMemo(() => {
+    const q = overviewSearch.trim().toLowerCase()
+    if (!q) return snapshot.overviewRows
+    return snapshot.overviewRows.filter(
+      (r) =>
+        r.channel.toLowerCase().includes(q) ||
+        r.entity.toLowerCase().includes(q) ||
+        r.completenessStatus.toLowerCase().includes(q) ||
+        r.note.toLowerCase().includes(q)
+    )
+  }, [snapshot.overviewRows, overviewSearch])
+
+  const kpiCounts = useMemo(() => {
+    const bizMatched = snapshot.businessRecords.filter(
+      (r) => r.status === '已对平' || r.status === '跨日已平'
+    ).length
+    const bizDiff = snapshot.businessRecords.length - bizMatched
+
+    const settleMatched = snapshot.settlementRecords.filter(
+      (r) => r.status === '已对平'
+    ).length
+    const settleDiff = snapshot.settlementRecords.length - settleMatched
+
+    const fundMatched = snapshot.fundingRecords.filter(
+      (r) => r.reconStatus === '已对平'
+    ).length
+    const fundDiffOrPending = snapshot.fundingRecords.length - fundMatched
+
+    const blockedChannels = snapshot.overviewRows.filter(
+      (r) => r.completenessStatus !== '账单齐全'
+    ).length
+
     return {
-      totalBusiness,
-      totalExternal,
-      netDiff,
-      aging0to7,
-      aging8to30,
-      agingOver30,
-      totalOpenCount: aging0to7 + aging8to30 + agingOver30,
-      overallMatchRate,
+      bizMatched,
+      bizDiff,
+      settleMatched,
+      settleDiff,
+      fundMatched,
+      fundDiffOrPending,
+      blockedChannels,
     }
-  }, [rows, reportType])
+  }, [snapshot])
 
-  const periodLabel =
-    reportType === 'monthly' ? '月度对账单 2026-02' : '日对账单 2026-02-28'
+  const handleOpenFullChain = (query: string, initialLayer?: ReconLayer) => {
+    const trimmed = query.trim()
+    if (!trimmed) {
+      toast.info('请输入订单号、结算单号、打款号或银行流水号（如 AMZ-001、SET-01、PAY-01）')
+      return
+    }
+    setFullChainTarget({ query: trimmed, initialLayer })
+    setFullChainOpen(true)
+  }
 
-  const handleExport = () => {
-    toast.success(`已导出 ${periodLabel}（Excel / PDF）`, {
+  const handleAppealSettlement = (settlementId: string) => {
+    setAppealedSettlements((prev) => ({ ...prev, [settlementId]: true }))
+    toast.success(`已发起 ${settlementId} 平台申诉（状态：申诉中）`, {
       description:
-        '包含各渠道与场景对账汇总、未平差异账龄分布及关账签核附表。',
+        '已保留 AMZ-001 佣金多扣差异 -$10.00，未篡改为已对平，等待平台赔付结案。',
     })
   }
+
+  const handleJumpToLayer = (
+    layer: ReconLayer,
+    channel: string,
+    diffOnly: boolean
+  ) => {
+    setHandoffChannel(channel)
+    setHandoffDiffOnly(diffOnly)
+    setLayerFilterKey((k) => k + 1)
+    setActiveTab(layer)
+  }
+
+  const handleDatePickerChange = (date: Date | undefined) => {
+    if (date) {
+      setSelectedDate(date)
+      setReportType('daily')
+    } else {
+      setReportType('monthly')
+    }
+  }
+
+  const periodLabel =
+    reportType === 'daily'
+      ? `日对账 ${formatYmd(selectedDate)}`
+      : '月度汇总 2026-02'
 
   return (
     <>
@@ -80,282 +240,647 @@ export function ReportsPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* Page Header */}
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>对账报表</h1>
-              <Badge variant='secondary'>{periodLabel}</Badge>
-              {reportType === 'monthly' && (
-                <Badge
-                  variant='outline'
-                  className='text-xs font-normal tabular-nums'
-                >
-                  GMV $1,692,000 · Net Sales $1,480,000
-                </Badge>
-              )}
+      <Main className='flex flex-1 flex-col gap-5'>
+        {/* Top-Level Page Header: Title + Date Picker + Full-Chain Quick Lookup */}
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2.5'>
+            <h1 className='text-2xl font-bold tracking-tight'>对账中心</h1>
+            <ReconDatePicker
+              selectedDate={reportType === 'daily' ? selectedDate : undefined}
+              onSelectDate={handleDatePickerChange}
+              allLabel='2026-02 整月'
+              allowClear={true}
+            />
+            <div className='hidden items-center gap-1 md:flex'>
+              {DEMO_DATES.map((d) => {
+                const isActive =
+                  reportType === 'daily' &&
+                  formatYmd(selectedDate) === formatYmd(d.date)
+                return (
+                  <Button
+                    key={d.label}
+                    type='button'
+                    size='sm'
+                    variant={isActive ? 'secondary' : 'ghost'}
+                    className='h-7 px-2 text-[11px] text-muted-foreground'
+                    onClick={() => {
+                      setSelectedDate(d.date)
+                      setReportType('daily')
+                    }}
+                  >
+                    {d.label}
+                  </Button>
+                )
+              })}
             </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              按渠道与对账场景汇总业务账与外部平台账的对平进度及未平差异账龄，支持月度关账与日度监控。
-            </p>
           </div>
 
-          <div className='flex flex-wrap items-center gap-2.5'>
+          <div className='flex flex-wrap items-center gap-2'>
+            {/* Full-Chain Quick Search */}
+            <form
+              className='flex items-center gap-1.5'
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleOpenFullChain(chainQuery)
+              }}
+            >
+              <div className='relative w-56 sm:w-64'>
+                <GitBranch className='pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
+                <Input
+                  value={chainQuery}
+                  onChange={(e) => setChainQuery(e.target.value)}
+                  placeholder='穿透单号：AMZ-001 / SET-01 / PAY-01'
+                  className='h-8 pl-8 text-xs'
+                />
+              </div>
+              <Button type='submit' size='sm' variant='secondary' className='h-8 text-xs'>
+                全链路穿透
+              </Button>
+            </form>
+
             <div className='flex items-center rounded-md border p-0.5'>
               <Button
                 size='sm'
-                variant={reportType === 'monthly' ? 'secondary' : 'ghost'}
-                className='h-7 px-3 text-xs'
-                onClick={() => setReportType('monthly')}
+                variant={reportType === 'daily' ? 'secondary' : 'ghost'}
+                className='h-7 px-2.5 text-xs'
+                onClick={() => setReportType('daily')}
               >
-                <Calendar className='mr-1.5 h-3.5 w-3.5' />
-                月度对账单 2026-02
+                <Calendar className='mr-1 h-3.5 w-3.5' />
+                按日
               </Button>
               <Button
                 size='sm'
-                variant={reportType === 'daily' ? 'secondary' : 'ghost'}
-                className='h-7 px-3 text-xs'
-                onClick={() => setReportType('daily')}
+                variant={reportType === 'monthly' ? 'secondary' : 'ghost'}
+                className='h-7 px-2.5 text-xs'
+                onClick={() => setReportType('monthly')}
               >
-                日对账单 2026-02-28
+                按月
               </Button>
             </div>
 
-            <Button size='sm' variant='outline' onClick={handleExport}>
-              <Download className='mr-2 h-4 w-4' />
-              导出对账单
-            </Button>
-          </div>
-        </div>
-
-        {/* Compact KPI Strip */}
-        <div className='flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border bg-muted/30 px-4 py-3 text-sm'>
-          <div className='flex items-center gap-2'>
-            <Scale className='h-4 w-4 text-primary' />
-            <span className='text-muted-foreground'>总对账金额</span>
-            <span className='font-mono font-semibold tabular-nums'>
-              {formatUsd(summary.totalBusiness)}
-            </span>
-          </div>
-
-          <Separator orientation='vertical' className='hidden h-4 sm:block' />
-
-          <div className='flex items-center gap-2'>
-            <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-            <span className='text-muted-foreground'>综合对平率</span>
-            <span className='font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400'>
-              {summary.overallMatchRate.toFixed(1)}%
-            </span>
-          </div>
-
-          <Separator orientation='vertical' className='hidden h-4 sm:block' />
-
-          <div className='flex items-center gap-2'>
-            <span className='text-muted-foreground'>未平差异净额</span>
-            <span
-              className={`font-mono font-semibold tabular-nums ${
-                summary.netDiff === 0
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
+            <Button
+              size='sm'
+              variant='outline'
+              className='h-8 text-xs'
+              onClick={() =>
+                toast.success(`已导出 ${periodLabel} 三层对账结果`, {
+                  description:
+                    '包含概览、业务对账、结算对账与资金对账独立分表（三层金额分列不相加）。',
+                })
+              }
             >
-              {formatUsd(summary.netDiff, true)}
-            </span>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              （{summary.totalOpenCount} 笔未平）
-            </span>
-          </div>
-
-          <Separator orientation='vertical' className='hidden h-4 sm:block' />
-
-          <div className='flex items-center gap-2'>
-            <Clock className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-            <span className='text-muted-foreground'>30 天以上长账龄未平</span>
-            <span className='font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400'>
-              {summary.agingOver30} 笔
-            </span>
-          </div>
-
-          <div className='ms-auto hidden items-center lg:flex'>
-            <Button variant='link' size='sm' className='h-auto p-0 text-xs' asChild>
-              <Link to='/reconciliation/exceptions'>
-                前往差异处理中心
-                <ArrowUpRight className='ml-1 h-3.5 w-3.5' />
-              </Link>
+              <Download className='mr-1.5 h-3.5 w-3.5' />
+              导出对账结果
             </Button>
           </div>
         </div>
 
-        {/* Main Reconciliation Summary & Aging Table */}
-        <div className='rounded-md border bg-card'>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>渠道与场景</TableHead>
-                <TableHead className='text-right'>业务账金额 (USD)</TableHead>
-                <TableHead className='text-right'>
-                  平台/外部账金额 (USD)
-                </TableHead>
-                <TableHead className='w-[150px]'>自动对平率</TableHead>
-                <TableHead className='text-right'>当前差异金额</TableHead>
-                <TableHead>未平账龄分布 (0-7天 / 8-30天 / &gt;30天)</TableHead>
-                <TableHead className='text-right'>状态</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <div className='flex items-center gap-1.5'>
-                      <span className='text-sm font-medium'>
-                        {row.channelName}
-                      </span>
-                      <Badge
-                        variant='outline'
-                        className={`text-[11px] ${getChannelBadgeClass(row.channelMode)}`}
+        {/* 4-Tab Navigation: 概览 | 业务对账 | 结算对账 | 资金对账 */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => {
+            setActiveTab(v as CenterTab)
+            if (v !== 'overview') {
+              setHandoffChannel('ALL')
+              setHandoffDiffOnly(false)
+            }
+          }}
+          className='space-y-4'
+        >
+          <TabsList className='h-9'>
+            <TabsTrigger value='overview' className='px-4 text-xs'>
+              概览
+            </TabsTrigger>
+            <TabsTrigger value='business' className='gap-1.5 px-4 text-xs'>
+              业务对账
+              {kpiCounts.bizDiff > 0 && (
+                <Badge
+                  variant='outline'
+                  className='h-4 border-amber-500/40 bg-amber-500/10 px-1 text-[10px] text-amber-700 dark:text-amber-300'
+                >
+                  {kpiCounts.bizDiff}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value='settlement' className='gap-1.5 px-4 text-xs'>
+              结算对账
+              {kpiCounts.settleDiff > 0 && (
+                <Badge
+                  variant='outline'
+                  className='h-4 border-rose-500/40 bg-rose-500/10 px-1 text-[10px] text-rose-700 dark:text-rose-300'
+                >
+                  {kpiCounts.settleDiff}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value='funding' className='gap-1.5 px-4 text-xs'>
+              资金对账
+              {kpiCounts.fundDiffOrPending > 0 && (
+                <Badge
+                  variant='outline'
+                  className='h-4 border-amber-500/40 bg-amber-500/10 px-1 text-[10px] text-amber-700 dark:text-amber-300'
+                >
+                  {kpiCounts.fundDiffOrPending}
+                </Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          {/* TAB 1: 概览 */}
+          <TabsContent value='overview' className='space-y-4'>
+            {/* Compact 3-Layer Counts Strip (对平笔数，不展示无意义百分比，不相加三层金额) */}
+            <div className='flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-4 py-2.5 text-xs'>
+              <div className='flex items-center gap-1.5'>
+                <Clock className='h-3.5 w-3.5 text-muted-foreground' />
+                <span className='text-muted-foreground'>数据截止</span>
+                <span className='font-mono font-semibold tabular-nums'>
+                  {asOfDate} 18:00
+                </span>
+              </div>
+
+              <Separator orientation='vertical' className='hidden h-4 sm:block' />
+
+              <div className='flex items-center gap-1.5'>
+                <Scale className='h-3.5 w-3.5 text-primary' />
+                <span className='text-muted-foreground'>业务层</span>
+                <span className='font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'>
+                  对平 {kpiCounts.bizMatched} 笔
+                </span>
+                {kpiCounts.bizDiff > 0 && (
+                  <button
+                    type='button'
+                    onClick={() => handleJumpToLayer('business', 'Amazon US', true)}
+                    className='font-mono font-semibold text-amber-600 hover:underline dark:text-amber-400'
+                  >
+                    · 挂账/差异 {kpiCounts.bizDiff} 笔
+                  </button>
+                )}
+              </div>
+
+              <Separator orientation='vertical' className='hidden h-4 sm:block' />
+
+              <div className='flex items-center gap-1.5'>
+                <ShieldCheck className='h-3.5 w-3.5 text-primary' />
+                <span className='text-muted-foreground'>结算层</span>
+                <span className='font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'>
+                  对平 {kpiCounts.settleMatched} 批
+                </span>
+                {kpiCounts.settleDiff > 0 && (
+                  <button
+                    type='button'
+                    onClick={() =>
+                      handleJumpToLayer('settlement', 'Amazon US', true)
+                    }
+                    className='font-mono font-semibold text-rose-600 hover:underline dark:text-rose-400'
+                  >
+                    · 差异 {kpiCounts.settleDiff} 批
+                  </button>
+                )}
+              </div>
+
+              <Separator orientation='vertical' className='hidden h-4 sm:block' />
+
+              <div className='flex items-center gap-1.5'>
+                <CheckCircle2 className='h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400' />
+                <span className='text-muted-foreground'>资金层</span>
+                <span className='font-mono font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'>
+                  对平 {kpiCounts.fundMatched} 笔
+                </span>
+                {kpiCounts.fundDiffOrPending > 0 && (
+                  <button
+                    type='button'
+                    onClick={() => handleJumpToLayer('funding', 'Amazon US', true)}
+                    className='font-mono font-semibold text-amber-600 hover:underline dark:text-amber-400'
+                  >
+                    · 待核/短款 {kpiCounts.fundDiffOrPending} 笔
+                  </button>
+                )}
+              </div>
+
+              <Separator orientation='vertical' className='hidden h-4 sm:block' />
+
+              <div className='flex items-center gap-1.5'>
+                <ShieldAlert className='h-3.5 w-3.5 text-rose-600 dark:text-rose-400' />
+                <span className='text-muted-foreground'>待取数 / 校验阻断</span>
+                <span className='font-mono font-semibold text-rose-600 tabular-nums dark:text-rose-400'>
+                  {kpiCounts.blockedChannels} 个渠道
+                </span>
+                <span className='hidden text-[11px] text-muted-foreground xl:inline'>
+                  （不计入核对分母，不造单边账）
+                </span>
+              </div>
+            </div>
+
+            {/* Search & Column View Toggle */}
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <div className='relative w-56 sm:w-64'>
+                <SearchIcon className='pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
+                <Input
+                  placeholder='搜索主体 / 渠道 / 完整性...'
+                  value={overviewSearch}
+                  onChange={(e) => setOverviewSearch(e.target.value)}
+                  className='h-8 pl-8 text-xs'
+                />
+              </div>
+
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1.5 text-xs'
+                  >
+                    <MixerHorizontalIcon className='h-3.5 w-3.5' />
+                    列设置
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' className='w-44'>
+                  <DropdownMenuLabel className='text-xs'>
+                    显示列
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {(Object.keys(OVERVIEW_COL_LABELS) as OverviewColKey[]).map(
+                    (colKey) => (
+                      <DropdownMenuCheckboxItem
+                        key={colKey}
+                        className='text-xs'
+                        checked={visibleCols[colKey]}
+                        onCheckedChange={() => toggleCol(colKey)}
                       >
-                        {row.channelMode}
-                      </Badge>
-                      <Badge variant='secondary' className='text-[11px] font-normal'>
-                        {row.scenario}
-                      </Badge>
-                    </div>
-                    <div className='mt-0.5 text-xs text-muted-foreground'>
-                      {row.note}
-                    </div>
-                  </TableCell>
-                  <TableCell className='text-right font-mono text-sm tabular-nums'>
-                    {formatUsd(row.businessAmountUsd)}
-                  </TableCell>
-                  <TableCell className='text-right font-mono text-sm tabular-nums'>
-                    {formatUsd(row.externalAmountUsd)}
-                  </TableCell>
-                  <TableCell>
-                    <div className='space-y-1'>
-                      <div className='flex items-center justify-between text-xs'>
-                        <span className='font-mono font-medium tabular-nums'>
-                          {row.autoMatchRate.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className='h-1.5 w-full overflow-hidden rounded-full bg-muted'>
-                        <div
-                          className={`h-full rounded-full ${
-                            row.autoMatchRate >= 99.5
-                              ? 'bg-emerald-500'
-                              : 'bg-amber-500'
-                          }`}
-                          style={{ width: `${row.autoMatchRate}%` }}
-                        />
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className='text-right font-mono text-sm font-semibold tabular-nums'>
-                    <span
-                      className={
-                        row.diffAmountUsd === 0
-                          ? 'text-muted-foreground'
-                          : row.diffAmountUsd < 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                      }
-                    >
-                      {formatUsd(row.diffAmountUsd, true)}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <div className='flex items-center gap-1.5 font-mono text-xs tabular-nums'>
-                      <Badge
-                        variant='outline'
-                        className={
-                          row.aging0to7 > 0
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                            : 'text-muted-foreground'
-                        }
-                      >
-                        {row.aging0to7}
-                      </Badge>
-                      <span className='text-muted-foreground'>/</span>
-                      <Badge
-                        variant='outline'
-                        className={
-                          row.aging8to30 > 0
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                            : 'text-muted-foreground'
-                        }
-                      >
-                        {row.aging8to30}
-                      </Badge>
-                      <span className='text-muted-foreground'>/</span>
-                      <Badge
-                        variant='outline'
-                        className={
-                          row.agingOver30 > 0
-                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        }
-                      >
-                        {row.agingOver30}
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell className='text-right'>
-                    {row.status === '已对平' ? (
-                      <Badge
-                        variant='outline'
-                        className='border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      >
-                        <CheckCircle2 className='mr-1 h-3 w-3' />
-                        已对平
-                      </Badge>
-                    ) : row.status === '待申诉' ? (
-                      <Badge
-                        variant='outline'
-                        className='border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-                      >
-                        待申诉
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant='outline'
-                        className='border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                      >
-                        存在未平
-                      </Badge>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell className='font-semibold'>
-                  合计（{rows.length} 组渠道与场景）
-                </TableCell>
-                <TableCell className='text-right font-mono font-semibold tabular-nums'>
-                  {formatUsd(summary.totalBusiness)}
-                </TableCell>
-                <TableCell className='text-right font-mono font-semibold tabular-nums'>
-                  {formatUsd(summary.totalExternal)}
-                </TableCell>
-                <TableCell className='font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400'>
-                  综合 {summary.overallMatchRate.toFixed(1)}%
-                </TableCell>
-                <TableCell className='text-right font-mono font-semibold tabular-nums'>
-                  {formatUsd(summary.netDiff, true)}
-                </TableCell>
-                <TableCell className='font-mono text-xs tabular-nums'>
-                  {summary.aging0to7} / {summary.aging8to30} /{' '}
-                  {summary.agingOver30}（共 {summary.totalOpenCount} 笔）
-                </TableCell>
-                <TableCell className='text-right text-xs text-muted-foreground'>
-                  {summary.agingOver30 === 0 ? '无超期账龄' : '需重点跟进'}
-                </TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </div>
+                        {OVERVIEW_COL_LABELS[colKey]}
+                      </DropdownMenuCheckboxItem>
+                    )
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            {/* Overview Channel × 3-Layer Table */}
+            <TooltipProvider delayDuration={150}>
+              <div className='overflow-x-auto rounded-md border bg-card'>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>渠道 / 店铺</TableHead>
+                      {visibleCols.entity && <TableHead>主体</TableHead>}
+                      {visibleCols.currency && <TableHead>币种</TableHead>}
+                      {visibleCols.completeness && (
+                        <TableHead>账单完整性</TableHead>
+                      )}
+                      {visibleCols.business && (
+                        <TableHead>业务对账 (平 / 差)</TableHead>
+                      )}
+                      {visibleCols.settlement && (
+                        <TableHead>结算对账 (平 / 差)</TableHead>
+                      )}
+                      {visibleCols.funding && (
+                        <TableHead>资金对账 (平 / 未达)</TableHead>
+                      )}
+                      {visibleCols.aging && (
+                        <TableHead className='text-right'>超 7 天未平</TableHead>
+                      )}
+                      {visibleCols.note && <TableHead>说明</TableHead>}
+                      <TableHead className='text-right'>操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredOverviewRows.map((row) => {
+                      const isWaiting = row.completenessStatus === '待取数'
+                      const isBlocked = row.completenessStatus === '校验阻断'
+                      return (
+                        <TableRow key={row.id}>
+                          <TableCell>
+                            <div className='flex items-center gap-1.5'>
+                              <span className='text-xs font-medium'>
+                                {row.channel}
+                              </span>
+                              <Badge
+                                variant='outline'
+                                className={`text-[10px] ${getChannelBadgeClass(row.mode)}`}
+                              >
+                                {row.mode}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          {visibleCols.entity && (
+                            <TableCell className='text-xs text-muted-foreground'>
+                              {row.entity}
+                            </TableCell>
+                          )}
+                          {visibleCols.currency && (
+                            <TableCell className='font-mono text-xs'>
+                              {row.currency}
+                            </TableCell>
+                          )}
+                          {visibleCols.completeness && (
+                            <TableCell>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  {row.completenessStatus === '账单齐全' ? (
+                                    <Badge
+                                      variant='outline'
+                                      className='cursor-default border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300'
+                                    >
+                                      <CheckCircle2 className='mr-1 h-3 w-3' />
+                                      账单齐全
+                                    </Badge>
+                                  ) : isWaiting ? (
+                                    <Badge
+                                      variant='outline'
+                                      className='cursor-default border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300'
+                                    >
+                                      <AlertTriangle className='mr-1 h-3 w-3' />
+                                      待取数
+                                    </Badge>
+                                  ) : (
+                                    <Badge
+                                      variant='outline'
+                                      className='cursor-default border-rose-500/40 bg-rose-500/10 text-[11px] text-rose-700 dark:text-rose-300'
+                                    >
+                                      <ShieldAlert className='mr-1 h-3 w-3' />
+                                      校验阻断
+                                    </Badge>
+                                  )}
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side='top'
+                                  className='max-w-sm space-y-1 p-2.5 text-xs'
+                                >
+                                  <p className='leading-relaxed'>
+                                    {row.completenessDetail}
+                                  </p>
+                                  {row.missingBillFile && (
+                                    <p className='font-mono text-[11px] text-amber-300'>
+                                      关联文件：{row.missingBillFile}
+                                    </p>
+                                  )}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TableCell>
+                          )}
+                          {visibleCols.business && (
+                            <TableCell className='font-mono text-xs tabular-nums'>
+                              {isWaiting ? (
+                                <span className='text-muted-foreground'>
+                                  待取数
+                                </span>
+                              ) : (
+                                <div className='flex items-center gap-1.5'>
+                                  <span className='text-emerald-700 dark:text-emerald-400'>
+                                    平 {row.bizMatchedCount} 笔
+                                  </span>
+                                  <span className='text-muted-foreground'>/</span>
+                                  {row.bizDiffCount > 0 ? (
+                                    <button
+                                      type='button'
+                                      onClick={() =>
+                                        handleJumpToLayer(
+                                          'business',
+                                          row.channel,
+                                          true
+                                        )
+                                      }
+                                      className='font-semibold text-amber-600 hover:underline dark:text-amber-400'
+                                    >
+                                      差 {row.bizDiffCount} 笔
+                                    </button>
+                                  ) : (
+                                    <span className='text-muted-foreground'>
+                                      差 0
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </TableCell>
+                          )}
+                          {visibleCols.settlement && (
+                            <TableCell className='font-mono text-xs tabular-nums'>
+                              {isWaiting ? (
+                                <span className='text-muted-foreground'>
+                                  待取数
+                                </span>
+                              ) : (
+                                <div className='flex items-center gap-1.5'>
+                                  <span className='text-emerald-700 dark:text-emerald-400'>
+                                    平 {row.settleMatchedCount} 批
+                                  </span>
+                                  <span className='text-muted-foreground'>/</span>
+                                  {row.settleDiffCount > 0 ? (
+                                    <button
+                                      type='button'
+                                      onClick={() =>
+                                        row.channel === 'Amazon US'
+                                          ? handleJumpToLayer(
+                                              'settlement',
+                                              row.channel,
+                                              true
+                                            )
+                                          : toast.info(
+                                              `${row.channel} 结算差异请前往「差异处理中心」查看`
+                                            )
+                                      }
+                                      className='font-semibold text-rose-600 hover:underline dark:text-rose-400'
+                                    >
+                                      差 {row.settleDiffCount} 批
+                                    </button>
+                                  ) : (
+                                    <span className='text-muted-foreground'>
+                                      差 0
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </TableCell>
+                          )}
+                          {visibleCols.funding && (
+                            <TableCell className='font-mono text-xs tabular-nums'>
+                              {isWaiting ? (
+                                <span className='text-muted-foreground'>
+                                  待取数
+                                </span>
+                              ) : (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div className='flex items-center gap-1.5'>
+                                      <span className='text-emerald-700 dark:text-emerald-400'>
+                                        平 {row.fundingMatchedCount} 笔
+                                      </span>
+                                      <span className='text-muted-foreground'>
+                                        /
+                                      </span>
+                                      {row.fundingPendingOrDiffCount > 0 ? (
+                                        <button
+                                          type='button'
+                                          onClick={() =>
+                                            handleJumpToLayer(
+                                              'funding',
+                                              row.channel,
+                                              true
+                                            )
+                                          }
+                                          className='font-semibold text-amber-600 hover:underline dark:text-amber-400'
+                                        >
+                                          待核/差 {row.fundingPendingOrDiffCount}{' '}
+                                          笔
+                                        </button>
+                                      ) : (
+                                        <span className='text-muted-foreground'>
+                                          未达 0
+                                        </span>
+                                      )}
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent side='top' className='p-2 text-xs'>
+                                    {row.fundingStatusLabel}
+                                  </TooltipContent>
+                                </Tooltip>
+                              )}
+                            </TableCell>
+                          )}
+                          {visibleCols.aging && (
+                            <TableCell className='text-right font-mono text-xs tabular-nums'>
+                              {row.agingOver7Count > 0 ? (
+                                <span className='font-semibold text-amber-600 dark:text-amber-400'>
+                                  {row.agingOver7Count} 笔
+                                </span>
+                              ) : (
+                                <span className='text-muted-foreground'>0</span>
+                              )}
+                            </TableCell>
+                          )}
+                          {visibleCols.note && (
+                            <TableCell className='max-w-[200px]'>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span
+                                    className={`block truncate text-xs ${
+                                      isBlocked
+                                        ? 'text-rose-700 dark:text-rose-400'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                  >
+                                    {row.note}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side='top'
+                                  className='max-w-sm p-2.5 text-xs'
+                                >
+                                  {row.note}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TableCell>
+                          )}
+                          <TableCell className='text-right'>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type='button'
+                                  variant='ghost'
+                                  size='icon'
+                                  className='h-8 w-8'
+                                  aria-label='操作'
+                                >
+                                  <MoreHorizontal className='h-4 w-4' />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align='end' className='w-48'>
+                                {row.channel === 'Amazon US' && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      handleOpenFullChain('AMZ-001', 'settlement')
+                                    }
+                                  >
+                                    <GitBranch className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                    全链路穿透 (AMZ-001)
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem asChild>
+                                  <Link
+                                    to='/reconciliation/exceptions'
+                                    className='flex items-center'
+                                  >
+                                    <FileSearch className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                    前往差异处理中心
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                  <Link
+                                    to='/reconciliation/bills'
+                                    className='flex items-center'
+                                  >
+                                    <FileSpreadsheet className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                    溯源原始账单
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    toast.success(
+                                      `已导出 ${row.channel}（${periodLabel}）对账结果`
+                                    )
+                                  }
+                                >
+                                  <Download className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                  导出对账结果
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </TooltipProvider>
+          </TabsContent>
+
+          {/* TAB 2: 业务对账 */}
+          <TabsContent value='business'>
+            <BusinessReconTable
+              key={`biz-${layerFilterKey}`}
+              records={snapshot.businessRecords}
+              initialChannelFilter={handoffChannel}
+              initialDiffOnly={handoffDiffOnly}
+              onOpenFullChain={handleOpenFullChain}
+            />
+          </TabsContent>
+
+          {/* TAB 3: 结算对账 */}
+          <TabsContent value='settlement'>
+            <SettlementReconTable
+              key={`set-${layerFilterKey}`}
+              records={snapshot.settlementRecords}
+              initialChannelFilter={handoffChannel}
+              initialDiffOnly={handoffDiffOnly}
+              onOpenFullChain={handleOpenFullChain}
+              onAppealSettlement={handleAppealSettlement}
+            />
+          </TabsContent>
+
+          {/* TAB 4: 资金对账 */}
+          <TabsContent value='funding'>
+            <FundingReconTable
+              key={`fnd-${layerFilterKey}`}
+              records={snapshot.fundingRecords}
+              initialChannelFilter={handoffChannel}
+              initialDiffOnly={handoffDiffOnly}
+              onOpenFullChain={handleOpenFullChain}
+            />
+          </TabsContent>
+        </Tabs>
       </Main>
+
+      {/* Shared 75% Wide Full-Chain Penetration Drawer */}
+      <FullChainDrawer
+        open={fullChainOpen}
+        onOpenChange={setFullChainOpen}
+        target={fullChainTarget}
+        snapshot={snapshot}
+        onAppealSettlement={handleAppealSettlement}
+      />
     </>
   )
 }

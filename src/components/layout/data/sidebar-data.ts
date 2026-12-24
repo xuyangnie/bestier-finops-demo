@@ -75,8 +75,8 @@ export const sidebarData: SidebarData = {
           icon: Scale,
           items: [
             {
-              title: '原始账单管理',
-              url: '/reconciliation/bills',
+              title: '对账中心',
+              url: '/reconciliation/reports',
             },
             {
               title: '差异处理中心',
@@ -84,12 +84,12 @@ export const sidebarData: SidebarData = {
               badge: '3',
             },
             {
-              title: '对账报表',
-              url: '/reconciliation/reports',
-            },
-            {
               title: 'AI 自动凭证',
               url: '/reconciliation/vouchers',
+            },
+            {
+              title: '原始账单管理',
+              url: '/reconciliation/bills',
             },
           ],
         },

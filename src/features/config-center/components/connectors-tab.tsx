@@ -358,7 +358,7 @@ export function ConnectorsTab({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
                         <DropdownMenuItem onClick={() => openEditEcom(item)}>
-                          <Settings2 className='mr-2 h-4 w-4' />
+                          <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -372,7 +372,7 @@ export function ConnectorsTab({
                             )
                           }
                         >
-                          <PlugZap className='mr-2 h-4 w-4' />
+                          <PlugZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           测试连通性
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -467,7 +467,7 @@ export function ConnectorsTab({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
                         <DropdownMenuItem onClick={() => openEditPay(item)}>
-                          <Settings2 className='mr-2 h-4 w-4' />
+                          <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -480,7 +480,7 @@ export function ConnectorsTab({
                             )
                           }
                         >
-                          <PlugZap className='mr-2 h-4 w-4' />
+                          <PlugZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           测试连通性
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -582,7 +582,7 @@ export function ConnectorsTab({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
                         <DropdownMenuItem onClick={() => openEditErp(item)}>
-                          <Settings2 className='mr-2 h-4 w-4' />
+                          <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -591,7 +591,7 @@ export function ConnectorsTab({
                             handleTestConnection(item.id, item.name, item.status)
                           }
                         >
-                          <PlugZap className='mr-2 h-4 w-4' />
+                          <PlugZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           测试连通性
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -675,7 +675,7 @@ export function ConnectorsTab({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
                         <DropdownMenuItem onClick={() => openEditAd(item)}>
-                          <Settings2 className='mr-2 h-4 w-4' />
+                          <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -688,7 +688,7 @@ export function ConnectorsTab({
                             )
                           }
                         >
-                          <PlugZap className='mr-2 h-4 w-4' />
+                          <PlugZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           测试连通性
                         </DropdownMenuItem>
                       </DropdownMenuContent>

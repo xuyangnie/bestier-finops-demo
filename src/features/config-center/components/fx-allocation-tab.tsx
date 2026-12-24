@@ -252,7 +252,7 @@ export function FxAllocationTab({
                           <DropdownMenuItem
                             onClick={() => handleOpenEditRate(rate)}
                           >
-                            <Pencil className='mr-2 h-4 w-4' />
+                            <Pencil className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                             维护汇率参数
                           </DropdownMenuItem>
                         </DropdownMenuContent>

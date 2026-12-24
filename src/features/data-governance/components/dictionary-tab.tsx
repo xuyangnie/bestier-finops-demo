@@ -234,7 +234,7 @@ export function DictionaryTab() {
                           <DropdownMenuItem
                             onClick={() => setActiveTable(tbl)}
                           >
-                            <Eye className='mr-2 h-4 w-4' />
+                            <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                             查看字段明细
                           </DropdownMenuItem>
                         </DropdownMenuContent>

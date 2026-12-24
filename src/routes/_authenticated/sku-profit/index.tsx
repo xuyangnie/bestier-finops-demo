@@ -4,6 +4,7 @@ import {
   BookOpen,
   Box,
   FileSearch,
+  Info,
   MoreHorizontal,
   Search as SearchIcon,
   ShieldCheck,
@@ -664,11 +665,12 @@ function SkuProfitPage() {
                                 <DropdownMenuItem
                                   onClick={() => openDrilldownForRow(row)}
                                 >
-                                  <FileSearch className='mr-2 h-4 w-4' />
+                                  <FileSearch className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                   穿透查账
                                 </DropdownMenuItem>
                               ) : (
                                 <DropdownMenuItem disabled>
+                                  <Info className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                   仅汇总样本 · 无拆箱明细
                                 </DropdownMenuItem>
                               )}

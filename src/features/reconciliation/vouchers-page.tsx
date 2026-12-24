@@ -4,8 +4,10 @@ import {
   Bot,
   CheckCircle2,
   ClipboardCheck,
+  Eye,
   MoreHorizontal,
   Search as SearchIcon,
+  Send,
   ShieldAlert,
   Sparkles,
   Wrench,
@@ -47,6 +49,7 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { INITIAL_VOUCHERS, type VoucherDraft } from './data'
+import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
 import {
   formatRmb,
   formatUsd,
@@ -56,6 +59,7 @@ import {
 
 export function VouchersPage() {
   const [vouchers, setVouchers] = useState<VoucherDraft[]>(INITIAL_VOUCHERS)
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
   const [voucherFilter, setVoucherFilter] = useState<
     'all' | 'pending' | 'posted'
   >('all')
@@ -70,35 +74,41 @@ export function VouchersPage() {
     [vouchers, selectedVoucherId]
   )
 
+  const dateScopedVouchers = useMemo(() => {
+    if (!selectedDate) return vouchers
+    const ymd = formatYmd(selectedDate)
+    return vouchers.filter((v) => v.postingDate === ymd)
+  }, [vouchers, selectedDate])
+
   const pendingVoucherCount = useMemo(
-    () => vouchers.filter((v) => v.status !== 'posted').length,
-    [vouchers]
+    () => dateScopedVouchers.filter((v) => v.status !== 'posted').length,
+    [dateScopedVouchers]
   )
 
   const highConfidencePendingCount = useMemo(
     () =>
-      vouchers.filter(
+      dateScopedVouchers.filter(
         (v) =>
           v.status === 'pending_review' &&
           v.aiConfidence >= 95 &&
           !v.hasUnresolvedException
       ).length,
-    [vouchers]
+    [dateScopedVouchers]
   )
 
   const blockedHighConfidenceVouchers = useMemo(
     () =>
-      vouchers.filter(
+      dateScopedVouchers.filter(
         (v) =>
           v.status === 'pending_review' &&
           v.aiConfidence >= 95 &&
           Boolean(v.hasUnresolvedException)
       ),
-    [vouchers]
+    [dateScopedVouchers]
   )
 
   const filteredVouchers = useMemo(() => {
-    return vouchers.filter((item) => {
+    return dateScopedVouchers.filter((item) => {
       if (voucherFilter === 'posted' && item.status !== 'posted') return false
       if (voucherFilter === 'pending' && item.status === 'posted') return false
       if (voucherSearch.trim()) {
@@ -112,7 +122,7 @@ export function VouchersPage() {
       }
       return true
     })
-  }, [vouchers, voucherFilter, voucherSearch])
+  }, [dateScopedVouchers, voucherFilter, voucherSearch])
 
   const handlePostVoucher = (voucher: VoucherDraft) => {
     if (voucher.hasUnresolvedException) {
@@ -205,7 +215,11 @@ export function VouchersPage() {
               <h1 className='text-2xl font-bold tracking-tight'>
                 AI 自动凭证
               </h1>
-              <Badge variant='secondary'>账期 2026-02</Badge>
+              <ReconDatePicker
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                allLabel='2026-02 整月'
+              />
               <Badge variant='outline' className='gap-1 font-normal tabular-nums'>
                 <Sparkles className='h-3 w-3 text-primary' />
                 自动匹配率 94.2%
@@ -421,6 +435,7 @@ export function VouchersPage() {
                                 setAdjustNote(voucher.adjustReason ?? '')
                               }}
                             >
+                              <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                               预览分录明细
                             </DropdownMenuItem>
                             {voucher.status !== 'posted' && (
@@ -432,9 +447,17 @@ export function VouchersPage() {
                                   )}
                                   onClick={() => handlePostVoucher(voucher)}
                                 >
-                                  {voucher.hasUnresolvedException
-                                    ? '单笔推送 ERP（差异阻断）'
-                                    : '单笔推送 ERP'}
+                                  {voucher.hasUnresolvedException ? (
+                                    <>
+                                      <ShieldAlert className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                      单笔推送 ERP（差异阻断）
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Send className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                      单笔推送 ERP
+                                    </>
+                                  )}
                                 </DropdownMenuItem>
                               </>
                             )}
@@ -450,7 +473,24 @@ export function VouchersPage() {
                       colSpan={8}
                       className='h-24 text-center text-sm text-muted-foreground'
                     >
-                      当前筛选条件下暂无 AI 凭证草案
+                      <div className='flex flex-col items-center justify-center gap-2'>
+                        <span>
+                          {selectedDate
+                            ? `${formatYmd(selectedDate)} 暂无 AI 凭证草案`
+                            : '当前筛选条件下暂无 AI 凭证草案'}
+                        </span>
+                        {selectedDate && (
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='sm'
+                            className='h-7 text-xs'
+                            onClick={() => setSelectedDate(undefined)}
+                          >
+                            查看 2026-02 整月
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 )}

@@ -4,8 +4,8 @@ import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   AlertTriangle,
   ArrowUpRight,
-  Calendar as CalendarIcon,
   CheckCircle2,
+  Eye,
   FileCheck2,
   FileSpreadsheet,
   MoreHorizontal,
@@ -14,13 +14,11 @@ import {
   ShieldAlert,
   ShieldCheck,
   Upload,
-  X,
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Calendar } from '@/components/ui/calendar'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -31,11 +29,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -69,11 +62,18 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import {
   INITIAL_RAW_BILLS,
   type RawBill,
-  type ReconciliationScenario,
+  type RawBillCategory,
 } from './data'
+import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
 import { formatUsd, getChannelBadgeClass } from './utils'
 
-type ScenarioTab = 'all' | ReconciliationScenario
+const BILL_CATEGORY_TABS: RawBillCategory[] = [
+  '内部业务账单',
+  '电商平台账单',
+  '商超账单',
+  '物流与海外仓账单',
+  '资金与银行流水',
+]
 
 type BillColumnKey =
   | 'ingestSource'
@@ -96,18 +96,11 @@ const BILL_COLUMN_LABELS: Record<BillColumnKey, string> = {
   gateStatus: '门禁状态',
 }
 
-function formatYmd(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
 export function BillsPage() {
   const [bills, setBills] = useState<RawBill[]>(INITIAL_RAW_BILLS)
-  const [scenarioTab, setScenarioTab] = useState<ScenarioTab>('all')
+  const [categoryTab, setCategoryTab] =
+    useState<RawBillCategory>('内部业务账单')
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
-  const [dateOpen, setDateOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null)
   const [visibleCols, setVisibleCols] = useState<Record<BillColumnKey, boolean>>({
@@ -130,19 +123,23 @@ export function BillsPage() {
     [bills, selectedBillId]
   )
 
-  const totalCount = bills.length
+  const dateScopedBills = useMemo(() => {
+    if (!selectedDate) return bills
+    const datePrefix = formatYmd(selectedDate)
+    return bills.filter((bill) => bill.receivedAt.startsWith(datePrefix))
+  }, [bills, selectedDate])
+
+  const totalCount = dateScopedBills.length
   const passedCount = useMemo(
-    () => bills.filter((b) => b.gateStatus === 'passed').length,
-    [bills]
+    () => dateScopedBills.filter((b) => b.gateStatus === 'passed').length,
+    [dateScopedBills]
   )
   const blockedCount = totalCount - passedCount
   const passRate = totalCount > 0 ? (passedCount / totalCount) * 100 : 100
 
   const filteredBills = useMemo(() => {
-    const datePrefix = selectedDate ? formatYmd(selectedDate) : null
-    return bills.filter((bill) => {
-      if (scenarioTab !== 'all' && bill.scenario !== scenarioTab) return false
-      if (datePrefix && !bill.receivedAt.startsWith(datePrefix)) return false
+    return dateScopedBills.filter((bill) => {
+      if (bill.billCategory !== categoryTab) return false
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
         return (
@@ -155,7 +152,7 @@ export function BillsPage() {
       }
       return true
     })
-  }, [bills, scenarioTab, selectedDate, searchQuery])
+  }, [dateScopedBills, categoryTab, searchQuery])
 
   const handleManualUpload = () => {
     toast.success('已打开原始账单手工上传通道', {
@@ -198,7 +195,14 @@ export function BillsPage() {
       <Main className='flex flex-1 flex-col gap-5'>
         {/* Clean Page Header */}
         <div className='flex flex-wrap items-center justify-between gap-4'>
-          <h1 className='text-2xl font-bold tracking-tight'>原始账单管理</h1>
+          <div className='flex flex-wrap items-center gap-3'>
+            <h1 className='text-2xl font-bold tracking-tight'>原始账单管理</h1>
+            <ReconDatePicker
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              allLabel='2026-02 整月'
+            />
+          </div>
           <Button size='sm' onClick={handleManualUpload}>
             <Upload className='mr-2 h-4 w-4' />
             手工上传账单
@@ -264,92 +268,19 @@ export function BillsPage() {
         <div className='space-y-4'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
             <Tabs
-              value={scenarioTab}
-              onValueChange={(v) => setScenarioTab(v as ScenarioTab)}
+              value={categoryTab}
+              onValueChange={(v) => setCategoryTab(v as RawBillCategory)}
             >
               <TabsList className='h-8 flex-wrap'>
-                <TabsTrigger value='all' className='px-2.5 text-xs'>
-                  全部场景
-                </TabsTrigger>
-                <TabsTrigger value='交易与退款' className='px-2.5 text-xs'>
-                  交易与退款
-                </TabsTrigger>
-                <TabsTrigger value='结算与资金' className='px-2.5 text-xs'>
-                  结算与资金
-                </TabsTrigger>
-                <TabsTrigger value='商超应收' className='px-2.5 text-xs'>
-                  商超应收
-                </TabsTrigger>
-                <TabsTrigger value='海外仓与物流' className='px-2.5 text-xs'>
-                  海外仓与物流
-                </TabsTrigger>
+                {BILL_CATEGORY_TABS.map((cat) => (
+                  <TabsTrigger key={cat} value={cat} className='px-2.5 text-xs'>
+                    {cat}
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
 
             <div className='flex flex-wrap items-center gap-2'>
-              {/* Date Picker Query */}
-              <Popover open={dateOpen} onOpenChange={setDateOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1.5 px-2.5 text-xs font-normal'
-                  >
-                    <CalendarIcon className='h-3.5 w-3.5 text-muted-foreground' />
-                    <span className='tabular-nums'>
-                      {selectedDate ? formatYmd(selectedDate) : '账单日期：全部'}
-                    </span>
-                    {selectedDate && (
-                      <X
-                        className='ms-1 h-3 w-3 text-muted-foreground hover:text-foreground'
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setSelectedDate(undefined)
-                        }}
-                      />
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align='end' className='w-auto p-0'>
-                  <Calendar
-                    mode='single'
-                    defaultMonth={new Date(2026, 1, 1)}
-                    selected={selectedDate}
-                    onSelect={(day) => {
-                      setSelectedDate(day)
-                      setDateOpen(false)
-                    }}
-                  />
-                  <div className='flex items-center justify-between border-t px-3 py-2'>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      className='h-6 px-2 text-xs'
-                      onClick={() => {
-                        setSelectedDate(undefined)
-                        setDateOpen(false)
-                      }}
-                    >
-                      查看全部日期
-                    </Button>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      className='h-6 px-2 text-xs'
-                      onClick={() => {
-                        setSelectedDate(new Date(2026, 1, 28))
-                        setDateOpen(false)
-                      }}
-                    >
-                      今日 (02-28)
-                    </Button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-
               {/* Search Input */}
               <div className='relative w-48 sm:w-56'>
                 <SearchIcon className='pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
@@ -580,18 +511,24 @@ export function BillsPage() {
                               <DropdownMenuItem
                                 onClick={() => setSelectedBillId(bill.id)}
                               >
+                                <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                 查看校验与预览
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => handleRepull(bill)}
                               >
+                                <RefreshCw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                 重新拉取账单
                               </DropdownMenuItem>
                               {bill.gateStatus === 'blocked' && (
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem asChild>
-                                    <Link to='/reconciliation/exceptions'>
+                                    <Link
+                                      to='/reconciliation/exceptions'
+                                      className='flex items-center'
+                                    >
+                                      <AlertTriangle className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                                       跳转异常处理
                                     </Link>
                                   </DropdownMenuItem>
@@ -609,7 +546,24 @@ export function BillsPage() {
                         colSpan={10}
                         className='h-24 text-center text-sm text-muted-foreground'
                       >
-                        当前筛选条件下暂无原始账单记录
+                        <div className='flex flex-col items-center justify-center gap-2'>
+                          <span>
+                            {selectedDate
+                              ? `${formatYmd(selectedDate)} 当前分类下暂无原始账单记录`
+                              : '当前筛选条件下暂无原始账单记录'}
+                          </span>
+                          {selectedDate && (
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='sm'
+                              className='h-7 text-xs'
+                              onClick={() => setSelectedDate(undefined)}
+                            >
+                              查看 2026-02 整月
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   )}
