@@ -55,6 +55,8 @@ import { Route as AuthenticatedSettingsAppearanceRouteImport } from './routes/_a
 import { Route as AuthenticatedSettingsDisplayRouteImport } from './routes/_authenticated/settings/display'
 import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
 import { Route as AuthenticatedSkuProfitIndexRouteImport } from './routes/_authenticated/sku-profit/index'
+import { Route as AuthenticatedSkuProfitAllocationRouteImport } from './routes/_authenticated/sku-profit/allocation'
+import { Route as AuthenticatedSkuProfitCompareRouteImport } from './routes/_authenticated/sku-profit/compare'
 import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 
@@ -319,6 +321,18 @@ const AuthenticatedSkuProfitIndexRoute =
     path: '/sku-profit/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSkuProfitAllocationRoute =
+  AuthenticatedSkuProfitAllocationRouteImport.update({
+    id: '/sku-profit/allocation',
+    path: '/sku-profit/allocation',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSkuProfitCompareRoute =
+  AuthenticatedSkuProfitCompareRouteImport.update({
+    id: '/sku-profit/compare',
+    path: '/sku-profit/compare',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTasksIndexRoute = AuthenticatedTasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
@@ -366,6 +380,8 @@ export interface FileRoutesByFullPath {
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/settings/display': typeof AuthenticatedSettingsDisplayRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
+  '/sku-profit/allocation': typeof AuthenticatedSkuProfitAllocationRoute
+  '/sku-profit/compare': typeof AuthenticatedSkuProfitCompareRoute
   '/ai-copilot/': typeof AuthenticatedAiCopilotIndexRoute
   '/apps/': typeof AuthenticatedAppsIndexRoute
   '/chats/': typeof AuthenticatedChatsIndexRoute
@@ -414,6 +430,8 @@ export interface FileRoutesByTo {
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/settings/display': typeof AuthenticatedSettingsDisplayRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
+  '/sku-profit/allocation': typeof AuthenticatedSkuProfitAllocationRoute
+  '/sku-profit/compare': typeof AuthenticatedSkuProfitCompareRoute
   '/ai-copilot': typeof AuthenticatedAiCopilotIndexRoute
   '/apps': typeof AuthenticatedAppsIndexRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
@@ -465,6 +483,8 @@ export interface FileRoutesById {
   '/_authenticated/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/_authenticated/settings/display': typeof AuthenticatedSettingsDisplayRoute
   '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
+  '/_authenticated/sku-profit/allocation': typeof AuthenticatedSkuProfitAllocationRoute
+  '/_authenticated/sku-profit/compare': typeof AuthenticatedSkuProfitCompareRoute
   '/_authenticated/ai-copilot/': typeof AuthenticatedAiCopilotIndexRoute
   '/_authenticated/apps/': typeof AuthenticatedAppsIndexRoute
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
@@ -516,6 +536,8 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/display'
     | '/settings/notifications'
+    | '/sku-profit/allocation'
+    | '/sku-profit/compare'
     | '/ai-copilot/'
     | '/apps/'
     | '/chats/'
@@ -564,6 +586,8 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/display'
     | '/settings/notifications'
+    | '/sku-profit/allocation'
+    | '/sku-profit/compare'
     | '/ai-copilot'
     | '/apps'
     | '/chats'
@@ -614,6 +638,8 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/appearance'
     | '/_authenticated/settings/display'
     | '/_authenticated/settings/notifications'
+    | '/_authenticated/sku-profit/allocation'
+    | '/_authenticated/sku-profit/compare'
     | '/_authenticated/ai-copilot/'
     | '/_authenticated/apps/'
     | '/_authenticated/chats/'
@@ -966,6 +992,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSkuProfitIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/sku-profit/allocation': {
+      id: '/_authenticated/sku-profit/allocation'
+      path: '/sku-profit/allocation'
+      fullPath: '/sku-profit/allocation'
+      preLoaderRoute: typeof AuthenticatedSkuProfitAllocationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sku-profit/compare': {
+      id: '/_authenticated/sku-profit/compare'
+      path: '/sku-profit/compare'
+      fullPath: '/sku-profit/compare'
+      preLoaderRoute: typeof AuthenticatedSkuProfitCompareRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tasks/': {
       id: '/_authenticated/tasks/'
       path: '/tasks'
@@ -1028,6 +1068,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedReconciliationExceptionsRoute: typeof AuthenticatedReconciliationExceptionsRoute
   AuthenticatedReconciliationReportsRoute: typeof AuthenticatedReconciliationReportsRoute
   AuthenticatedReconciliationVouchersRoute: typeof AuthenticatedReconciliationVouchersRoute
+  AuthenticatedSkuProfitAllocationRoute: typeof AuthenticatedSkuProfitAllocationRoute
+  AuthenticatedSkuProfitCompareRoute: typeof AuthenticatedSkuProfitCompareRoute
   AuthenticatedAiCopilotIndexRoute: typeof AuthenticatedAiCopilotIndexRoute
   AuthenticatedAppsIndexRoute: typeof AuthenticatedAppsIndexRoute
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
@@ -1075,6 +1117,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedReconciliationReportsRoute,
   AuthenticatedReconciliationVouchersRoute:
     AuthenticatedReconciliationVouchersRoute,
+  AuthenticatedSkuProfitAllocationRoute: AuthenticatedSkuProfitAllocationRoute,
+  AuthenticatedSkuProfitCompareRoute: AuthenticatedSkuProfitCompareRoute,
   AuthenticatedAiCopilotIndexRoute: AuthenticatedAiCopilotIndexRoute,
   AuthenticatedAppsIndexRoute: AuthenticatedAppsIndexRoute,
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,

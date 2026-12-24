@@ -65,9 +65,24 @@ export const sidebarData: SidebarData = {
           ],
         },
         {
-          title: 'SKU 利润',
-          url: '/sku-profit',
+          title: 'SKU 盈利',
+          badge: '1',
           icon: TableProperties,
+          items: [
+            {
+              title: 'SKU 利润表',
+              url: '/sku-profit',
+            },
+            {
+              title: '同款渠道对比',
+              url: '/sku-profit/compare',
+            },
+            {
+              title: '费用分摊',
+              url: '/sku-profit/allocation',
+              badge: '1',
+            },
+          ],
         },
         {
           title: '对账与凭证',

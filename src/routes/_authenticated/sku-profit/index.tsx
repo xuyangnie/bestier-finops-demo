@@ -1,11 +1,15 @@
 ﻿import { useMemo, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   BookOpen,
-  Box,
+  Calculator,
+  CheckCircle2,
+  Eye,
   FileSearch,
-  Info,
+  GitCompareArrows,
   MoreHorizontal,
+  RotateCcw,
   Search as SearchIcon,
   ShieldCheck,
   TrendingDown,
@@ -14,8 +18,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -24,6 +31,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -38,6 +46,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -47,17 +61,18 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import {
   ALLOCATION_RULES,
   type ChannelMode,
-  type Currency,
+  type ComputedSkuProfitRow,
+  DEFAULT_ENTITY,
   DEFAULT_PERIOD,
   EXCHANGE_RATE_USD_TO_RMB,
-  SKU_PROFIT_ROWS,
-  type SkuProfitRow,
   formatMoney,
 } from '@/features/sku-profit/data'
 import { DrilldownSheet } from '@/features/sku-profit/drilldown-sheet'
+import { ProfitDetailSheet } from '@/features/sku-profit/profit-detail-sheet'
+import { useSkuProfit } from '@/features/sku-profit/sku-profit-context'
 
 export const Route = createFileRoute('/_authenticated/sku-profit/')({
-  component: SkuProfitPage,
+  component: SkuProfitLedgerPage,
 })
 
 const CHANNEL_BADGE_CLASS: Record<ChannelMode, string> = {
@@ -69,7 +84,6 @@ const CHANNEL_BADGE_CLASS: Record<ChannelMode, string> = {
 
 const CHANNEL_CALIBER_MATRIX: {
   mode: ChannelMode
-  channels: string
   commission: string
   lastMile: string
   ads: string
@@ -77,31 +91,27 @@ const CHANNEL_CALIBER_MATRIX: {
 }[] = [
   {
     mode: '3P',
-    channels: 'Amazon US / EU、Walmart US',
     commission: '平台零售佣金（如 15%）',
     lastMile: '海外仓实际包裹派送 + 操作费',
-    ads: 'SP 直归 + SB/品牌广告按净销售额分摊',
+    ads: 'SP 直归 + SB 品牌广告按正净销售额分摊',
     settlement: '双周平台结算单（跨月退款直接抵扣）',
   },
   {
     mode: 'DSV',
-    channels: 'Wayfair US、Home Depot DSV',
-    commission: '商超固定折让 + 破损索赔扣款',
+    commission: '商超协议折让 + 破损索赔争议挂账',
     lastMile: '商超账号打单回传尾程',
     ads: '站内推广按净销售额占比分摊',
-    settlement: '按 PO 批发价结算，争议索赔挂账复核',
+    settlement: '按 PO 供货价结算，终端零售价不替代收入',
   },
   {
     mode: 'DI',
-    channels: 'Walmart DI Vendor、Office Depot',
     commission: '年度商超返利 / Co-op（如 6%）',
-    lastMile: '$0 / B2B直采（FOB 买方承担）',
-    ads: '$0 / B2B直采（无零售站内广告）',
+    lastMile: '不适用（FOB 买方承担）',
+    ads: '不适用（B2B 直采无站内广告）',
     settlement: '提单确认应收，Net 60 账期回款',
   },
   {
     mode: 'DTC',
-    channels: 'Shopify + Google Ads',
     commission: '支付网关手续费（如 2.9%）',
     lastMile: '海外仓一件代发尾程运费',
     ads: '站外引流广告按净销售额占比分摊',
@@ -109,27 +119,65 @@ const CHANNEL_CALIBER_MATRIX: {
   },
 ]
 
-function SkuProfitPage() {
+function SkuProfitLedgerPage() {
+  const navigate = useNavigate()
+  const {
+    currency,
+    setCurrency,
+    rentPublished,
+    unmappedDemoEnabled,
+    justPublishedNotice,
+    setJustPublishedNotice,
+    highlightedRowId,
+    setHighlightedRowId,
+    setCompareSku,
+    setRentDrawerOpen,
+    allRows,
+    resetDemo,
+  } = useSkuProfit()
+
   const [channelFilter, setChannelFilter] = useState<'ALL' | ChannelMode>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [onlyLoss, setOnlyLoss] = useState(false)
-  const [currency, setCurrency] = useState<Currency>('USD')
 
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [selectedRow, setSelectedRow] = useState<SkuProfitRow | null>(null)
-  const [activeCaseId, setActiveCaseId] = useState<string>('AMZ-202601-8801')
+  // 抽屉状态
+  const [detailRowId, setDetailRowId] = useState<string | null>(null)
+  const [drilldownOpen, setDrilldownOpen] = useState(false)
+  const [drilldownCaseId, setDrilldownCaseId] = useState('AMZ-202601-8801')
+  const [drilldownRowId, setDrilldownRowId] = useState<string | null>(null)
+
+  // 主表列设置
+  const [visibleCols, setVisibleCols] = useState({
+    procurementCost: false,
+    firstMileFreight: false,
+    commissionOrAllowance: false,
+    lastMileFreight: false,
+    adAllocation: false,
+    afterSalesCost: false,
+    warehouseRent: false,
+  })
+
+  const detailRow = useMemo(
+    () => allRows.find((r) => r.id === detailRowId) ?? null,
+    [allRows, detailRowId]
+  )
+
+  const drilldownRow = useMemo(
+    () => allRows.find((r) => r.id === drilldownRowId) ?? null,
+    [allRows, drilldownRowId]
+  )
 
   const lossCount = useMemo(
-    () => SKU_PROFIT_ROWS.filter((r) => r.netProfit < 0).length,
-    []
+    () => allRows.filter((r) => r.contributionProfit < 0).length,
+    [allRows]
   )
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return SKU_PROFIT_ROWS.filter((row) => {
+    return allRows.filter((row) => {
       const matchChannel =
         channelFilter === 'ALL' || row.channelMode === channelFilter
-      const matchLoss = !onlyLoss || row.netProfit < 0
+      const matchLoss = !onlyLoss || row.contributionProfit < 0
       const matchQuery =
         !q ||
         row.sku.toLowerCase().includes(q) ||
@@ -137,9 +185,10 @@ function SkuProfitPage() {
         row.channelSite.toLowerCase().includes(q)
       return matchChannel && matchLoss && matchQuery
     })
-  }, [channelFilter, onlyLoss, searchQuery])
+  }, [allRows, channelFilter, onlyLoss, searchQuery])
 
   const totals = useMemo(() => {
+    const unitsSold = filteredRows.reduce((s, r) => s + r.unitsSold, 0)
     const netSales = filteredRows.reduce((s, r) => s + r.netSales, 0)
     const procurementCost = filteredRows.reduce(
       (s, r) => s + r.procurementCost,
@@ -157,14 +206,26 @@ function SkuProfitPage() {
       (s, r) => s + r.lastMileFreight,
       0
     )
-    const adAllocation = filteredRows.reduce((s, r) => s + r.adAllocation, 0)
+    const adAllocation = filteredRows.reduce(
+      (s, r) => s + r.adAllocation + r.unmappedFixAllocation,
+      0
+    )
     const afterSalesCost = filteredRows.reduce(
       (s, r) => s + r.afterSalesCost,
       0
     )
-    const netProfit = filteredRows.reduce((s, r) => s + r.netProfit, 0)
-    const netMargin = netSales > 0 ? (netProfit / netSales) * 100 : 0
+    const warehouseRent = filteredRows.reduce((s, r) => s + r.warehouseRent, 0)
+    const contributionProfit = filteredRows.reduce(
+      (s, r) => s + r.contributionProfit,
+      0
+    )
+    const unitContribution =
+      unitsSold > 0 ? contributionProfit / unitsSold : null
+    const contributionMargin =
+      netSales > 0 ? (contributionProfit / netSales) * 100 : null
+
     return {
+      unitsSold,
       netSales,
       procurementCost,
       firstMileFreight,
@@ -172,26 +233,76 @@ function SkuProfitPage() {
       lastMileFreight,
       adAllocation,
       afterSalesCost,
-      netProfit,
-      netMargin,
+      warehouseRent,
+      contributionProfit,
+      unitContribution,
+      contributionMargin,
     }
   }, [filteredRows])
 
-  const openDrilldownForRow = (row: SkuProfitRow) => {
-    if (!row.drilldownCaseId) return
-    setSelectedRow(row)
-    setActiveCaseId(row.drilldownCaseId)
-    setSheetOpen(true)
+  const goToRentAllocation = () => {
+    setRentDrawerOpen(true)
+    navigate({ to: '/sku-profit/allocation' })
   }
 
-  const openClassicCase = (caseId: string) => {
-    setSelectedRow(null)
-    setActiveCaseId(caseId)
-    setSheetOpen(true)
+  const goToSameSkuCompare = (sku: string) => {
+    setCompareSku(sku)
+    navigate({ to: '/sku-profit/compare' })
+  }
+
+  const openOrderDrilldown = (caseId: string, rowId: string | null) => {
+    setDetailRowId(null)
+    setDrilldownCaseId(caseId)
+    setDrilldownRowId(rowId)
+    setDrilldownOpen(true)
+  }
+
+  const renderStatusBadge = (row: ComputedSkuProfitRow) => {
+    if (row.statusCode === 'pending_rent') {
+      return (
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='h-6 px-2 text-[11px] font-medium text-amber-700 hover:bg-amber-500/15 dark:text-amber-300'
+          onClick={(e) => {
+            e.stopPropagation()
+            goToRentAllocation()
+          }}
+        >
+          <span className='mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500' />
+          {row.statusLabel}
+        </Button>
+      )
+    }
+
+    const badgeStyle =
+      row.statusCode === 'published_v2'
+        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+        : row.statusCode === 'loss_warning'
+          ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+          : row.statusCode === 'dispute_pending'
+            ? 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+            : 'border-border bg-muted/40 text-muted-foreground'
+
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant='outline' className={`text-[11px] font-normal ${badgeStyle}`}>
+            {row.statusLabel}
+          </Badge>
+        </TooltipTrigger>
+        {row.statusReason && (
+          <TooltipContent side='top' className='max-w-xs text-xs'>
+            {row.statusReason}
+          </TooltipContent>
+        )}
+      </Tooltip>
+    )
   }
 
   return (
-    <>
+    <TooltipProvider delayDuration={200}>
       <Header fixed>
         <Search />
         <div className='ms-auto flex items-center space-x-4'>
@@ -201,31 +312,56 @@ function SkuProfitPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* 标题行 */}
-        <div className='flex flex-wrap items-end justify-between gap-4'>
-          <div>
-            <div className='flex items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>SKU 利润账本</h1>
-              <Badge
-                variant='secondary'
-                className='font-normal text-xs tabular-nums'
-              >
-                账期 {DEFAULT_PERIOD}
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              大件家居全成本核算与多渠道口径对齐，点击带穿透单据的 SKU 行可查账至原始单据
-            </p>
+      <Main className='flex flex-1 flex-col gap-5'>
+        {/* 顶层标题栏 */}
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2.5'>
+            <h1 className='text-2xl font-bold tracking-tight'>SKU 利润表</h1>
+            <Badge variant='secondary' className='font-mono text-xs font-normal'>
+              {DEFAULT_PERIOD}
+            </Badge>
+            <Badge variant='outline' className='text-xs font-normal text-muted-foreground'>
+              {DEFAULT_ENTITY}
+            </Badge>
+            <Badge
+              variant='outline'
+              className={
+                rentPublished
+                  ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/30 bg-amber-500/10 font-mono text-xs text-amber-700 dark:text-amber-300'
+              }
+            >
+              {rentPublished ? '当前口径 v2' : '当前口径 v1 · 待分摊仓租'}
+            </Badge>
           </div>
 
-          <div className='flex items-center gap-2'>
-            {/* 次级层 1：分摊口径说明抽屉 */}
+          <div className='flex flex-wrap items-center gap-2'>
+            <div className='flex items-center rounded-md border bg-muted/30 p-0.5'>
+              <Button
+                type='button'
+                size='sm'
+                variant={currency === 'USD' ? 'secondary' : 'ghost'}
+                className='h-7 px-2.5 text-xs tabular-nums'
+                onClick={() => setCurrency('USD')}
+              >
+                USD
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant={currency === 'RMB' ? 'secondary' : 'ghost'}
+                className='h-7 px-2.5 text-xs tabular-nums'
+                onClick={() => setCurrency('RMB')}
+              >
+                RMB
+              </Button>
+            </div>
+
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant='outline' size='sm' className='gap-1.5'>
-                  <BookOpen className='h-4 w-4' />
-                  分摊口径
+                <Button variant='outline' size='sm' className='h-8 gap-1.5 text-xs'>
+                  <BookOpen className='h-3.5 w-3.5' />
+                  口径说明
                 </Button>
               </SheetTrigger>
               <SheetContent
@@ -233,13 +369,12 @@ function SkuProfitPage() {
                 className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
               >
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <SheetTitle>费用分摊与多渠道核算口径</SheetTitle>
-                  <SheetDescription>
-                    账期 {DEFAULT_PERIOD} · 统一记账汇率 1 USD ={' '}
-                    {EXCHANGE_RATE_USD_TO_RMB.toFixed(2)} RMB · 净销售额已剔除价外销售税
+                  <SheetTitle>贡献利润口径与公共费用分摊规则</SheetTitle>
+                  <SheetDescription className='text-xs'>
+                    账期 {DEFAULT_PERIOD} · 展示汇率 1 USD ={' '}
+                    {EXCHANGE_RATE_USD_TO_RMB.toFixed(2)} RMB · 仅扣已纳入商品与渠道成本（不含总部管理/融资/所得税）
                   </SheetDescription>
                 </SheetHeader>
-
                 <div className='flex-1 overflow-y-auto px-6 py-5'>
                   <Tabs defaultValue='allocation'>
                     <TabsList className='grid w-full grid-cols-2'>
@@ -250,7 +385,6 @@ function SkuProfitPage() {
                         3P / DSV / DI / DTC 口径对照
                       </TabsTrigger>
                     </TabsList>
-
                     <TabsContent value='allocation' className='mt-4 space-y-3'>
                       <div className='grid gap-3 sm:grid-cols-2'>
                         {ALLOCATION_RULES.map((rule) => (
@@ -270,12 +404,10 @@ function SkuProfitPage() {
                           </div>
                         ))}
                       </div>
-
                       <Separator />
-
                       <div className='flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 text-xs'>
                         <ShieldCheck className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                        <div className='text-foreground/85'>
+                        <div>
                           <span className='font-semibold text-emerald-700 dark:text-emerald-400'>
                             防重复计数校验（PASS）：
                           </span>
@@ -283,29 +415,26 @@ function SkuProfitPage() {
                           <code className='rounded bg-muted px-1 py-0.5 font-mono text-[11px]'>
                             (order_id, sku)
                           </code>{' '}
-                          预聚合后再与包裹/退款/结算表 Join，彻底杜绝拆箱放大销售额。
+                          预聚合后再关联包裹、退款与结算明细，彻底杜绝拆箱放大销售额。
                         </div>
                       </div>
                     </TabsContent>
-
                     <TabsContent value='channels' className='mt-4'>
                       <div className='rounded-md border'>
                         <Table>
                           <TableHeader>
                             <TableRow className='bg-muted/40'>
-                              <TableHead className='w-[72px] text-xs'>
-                                模式
-                              </TableHead>
+                              <TableHead className='w-[72px] text-xs'>模式</TableHead>
                               <TableHead className='text-xs'>佣金 / 折让</TableHead>
-                              <TableHead className='text-xs'>海外仓尾程</TableHead>
+                              <TableHead className='text-xs'>尾程履约</TableHead>
                               <TableHead className='text-xs'>广告分摊</TableHead>
-                              <TableHead className='text-xs'>结算特点</TableHead>
+                              <TableHead className='text-xs'>结算口径</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {CHANNEL_CALIBER_MATRIX.map((item) => (
                               <TableRow key={item.mode}>
-                                <TableCell className='align-top'>
+                                <TableCell>
                                   <Badge
                                     variant='outline'
                                     className={CHANNEL_BADGE_CLASS[item.mode]}
@@ -333,419 +462,517 @@ function SkuProfitPage() {
                     </TabsContent>
                   </Tabs>
                 </div>
+                <SheetFooter className='border-t px-6 py-4'>
+                  <span className='text-xs text-muted-foreground'>
+                    详细规则维护请前往「配置中心 → 汇率与分摊规则」
+                  </span>
+                </SheetFooter>
               </SheetContent>
             </Sheet>
 
-            <Button
-              size='sm'
-              onClick={() => openClassicCase('AMZ-202601-8801')}
-              className='gap-1.5'
-            >
-              <FileSearch className='h-4 w-4' />
-              查看 3 大典型案例
-            </Button>
+            {(rentPublished || unmappedDemoEnabled) && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-8 gap-1 text-xs text-muted-foreground'
+                onClick={resetDemo}
+              >
+                <RotateCcw className='h-3.5 w-3.5' />
+                重置演示
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* 单焦点主体：紧凑筛选工具栏 + 干净财务明细表 */}
-        <div className='flex flex-1 flex-col gap-3'>
-          {/* 紧凑筛选工具栏 */}
-          <div className='flex flex-wrap items-center justify-between gap-3'>
-            <div className='flex flex-1 flex-wrap items-center gap-2.5'>
-              <div className='relative w-full sm:w-64'>
-                <SearchIcon className='absolute top-2 left-2.5 h-4 w-4 text-muted-foreground' />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder='搜索 SKU、商品名或站点...'
-                  className='h-8 pl-8 text-xs'
-                />
-              </div>
-
-              <Tabs
-                value={channelFilter}
-                onValueChange={(val) =>
-                  setChannelFilter(val as 'ALL' | ChannelMode)
-                }
-              >
-                <TabsList className='h-8'>
-                  <TabsTrigger value='ALL' className='h-6 px-2.5 text-xs'>
-                    全部 ({SKU_PROFIT_ROWS.length})
-                  </TabsTrigger>
-                  <TabsTrigger value='3P' className='h-6 px-2.5 text-xs'>
-                    3P
-                  </TabsTrigger>
-                  <TabsTrigger value='DSV' className='h-6 px-2.5 text-xs'>
-                    DSV
-                  </TabsTrigger>
-                  <TabsTrigger value='DI' className='h-6 px-2.5 text-xs'>
-                    DI
-                  </TabsTrigger>
-                  <TabsTrigger value='DTC' className='h-6 px-2.5 text-xs'>
-                    DTC
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-
+        {/* 仓租发布后的变化提示条 */}
+        {justPublishedNotice && rentPublished && (
+          <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200'>
+            <div className='flex items-center gap-2'>
+              <CheckCircle2 className='h-4 w-4 shrink-0' />
+              <span>
+                <strong>BS-DESK-001（Amazon US）已更新：</strong>
+                仓租计入 {formatMoney(1512, currency)}，单件贡献减少{' '}
+                {formatMoney(3.6, currency, { decimals: 2 })}（
+                {formatMoney(26.4, currency, { decimals: 2 })} →{' '}
+                {formatMoney(22.8, currency, { decimals: 2 })}
+                ），贡献率下降 1.80 个百分点；同款 Walmart DI 保持{' '}
+                {formatMoney(28.65, currency, { decimals: 2 })}/件不变。
+              </span>
+            </div>
+            <div className='flex items-center gap-2'>
               <Button
                 type='button'
                 size='sm'
-                variant={onlyLoss ? 'destructive' : 'outline'}
-                aria-pressed={onlyLoss}
-                className='h-8 gap-1.5 px-2.5 text-xs'
-                onClick={() => setOnlyLoss((prev) => !prev)}
+                variant='outline'
+                className='h-7 border-emerald-500/40 bg-background text-xs'
+                onClick={() => goToSameSkuCompare('BS-DESK-001')}
               >
-                <TrendingDown className='h-3.5 w-3.5' />
-                只看亏损 ({lossCount})
+                查看同款渠道对比
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant='ghost'
+                className='h-7 px-2 text-xs'
+                onClick={() => setJustPublishedNotice(false)}
+              >
+                收起
               </Button>
             </div>
+          </div>
+        )}
 
-            <div className='flex items-center gap-3'>
-              <span className='hidden text-xs text-muted-foreground tabular-nums xl:inline'>
-                汇率 1 USD = {EXCHANGE_RATE_USD_TO_RMB.toFixed(2)} RMB
-              </span>
-              <div className='flex items-center rounded-md border bg-muted/30 p-0.5'>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant={currency === 'USD' ? 'secondary' : 'ghost'}
-                  className='h-7 px-2.5 text-xs tabular-nums'
-                  onClick={() => setCurrency('USD')}
-                >
-                  USD
-                </Button>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant={currency === 'RMB' ? 'secondary' : 'ghost'}
-                  className='h-7 px-2.5 text-xs tabular-nums'
-                  onClick={() => setCurrency('RMB')}
-                >
-                  RMB
-                </Button>
-              </div>
+        {/* 筛选工具条 + 列设置 */}
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-1 flex-wrap items-center gap-2'>
+            <div className='relative w-full sm:w-60'>
+              <SearchIcon className='absolute top-2 left-2.5 h-4 w-4 text-muted-foreground' />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder='搜索 SKU、商品名或站点...'
+                className='h-8 pl-8 text-xs'
+              />
             </div>
+
+            <Tabs
+              value={channelFilter}
+              onValueChange={(val) =>
+                setChannelFilter(val as 'ALL' | ChannelMode)
+              }
+            >
+              <TabsList className='h-8'>
+                <TabsTrigger value='ALL' className='h-6 px-2.5 text-xs'>
+                  全部
+                </TabsTrigger>
+                <TabsTrigger value='3P' className='h-6 px-2.5 text-xs'>
+                  3P
+                </TabsTrigger>
+                <TabsTrigger value='DSV' className='h-6 px-2.5 text-xs'>
+                  DSV
+                </TabsTrigger>
+                <TabsTrigger value='DI' className='h-6 px-2.5 text-xs'>
+                  DI
+                </TabsTrigger>
+                <TabsTrigger value='DTC' className='h-6 px-2.5 text-xs'>
+                  DTC
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <Button
+              type='button'
+              size='sm'
+              variant={onlyLoss ? 'destructive' : 'outline'}
+              className='h-8 gap-1.5 px-2.5 text-xs'
+              onClick={() => setOnlyLoss((p) => !p)}
+            >
+              <TrendingDown className='h-3.5 w-3.5' />
+              仅看亏损 ({lossCount})
+            </Button>
           </div>
 
-          <p className='text-xs text-muted-foreground'>
-            当前展示 8 条重点样本 SKU（覆盖 2026-02 全盘营收 28.2%，非全盘汇总）· 汇率切换仅作展示折算，明细利润不含未归集海外仓月租
-          </p>
+          <div className='flex items-center gap-2'>
+            <span className='hidden text-xs text-muted-foreground lg:inline'>
+              当前筛选样本（8 条重点 SKU，非集团全量）
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant='outline'
+                  size='sm'
+                  className='h-8 gap-1.5 text-xs'
+                >
+                  <MixerHorizontalIcon className='h-3.5 w-3.5' />
+                  列设置
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end' className='w-44'>
+                <DropdownMenuLabel className='text-xs'>
+                  展开成本明细列
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(
+                  [
+                    ['procurementCost', '采购成本'],
+                    ['firstMileFreight', '头程'],
+                    ['commissionOrAllowance', '佣金 / 折让'],
+                    ['lastMileFreight', '尾程'],
+                    ['adAllocation', '广告'],
+                    ['afterSalesCost', '售后'],
+                    ['warehouseRent', '海外仓租'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <DropdownMenuCheckboxItem
+                    key={key}
+                    checked={visibleCols[key]}
+                    onCheckedChange={(v) =>
+                      setVisibleCols((p) => ({ ...p, [key]: Boolean(v) }))
+                    }
+                  >
+                    {label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
 
-          {/* SKU 利润明细主表 */}
-          <div className='overflow-hidden rounded-md border bg-card'>
-            <Table>
-              <TableHeader>
-                <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                  <TableHead className='min-w-[124px] pl-4 text-xs text-muted-foreground'>
-                    内部 SKU
-                  </TableHead>
-                  <TableHead className='min-w-[190px] text-xs text-muted-foreground'>
-                    商品与拆箱属性
-                  </TableHead>
-                  <TableHead className='min-w-[110px] text-xs text-muted-foreground'>
-                    渠道模式
-                  </TableHead>
-                  <TableHead className='min-w-[96px] text-right text-xs text-muted-foreground'>
-                    净销售额
-                  </TableHead>
-                  <TableHead className='min-w-[90px] text-right text-xs text-muted-foreground'>
-                    采购成本
-                  </TableHead>
-                  <TableHead className='min-w-[110px] text-right text-xs text-muted-foreground'>
-                    头程 (CBM)
-                  </TableHead>
-                  <TableHead className='min-w-[115px] text-right text-xs text-muted-foreground'>
-                    佣金 / 折让
-                  </TableHead>
-                  <TableHead className='min-w-[110px] text-right text-xs text-muted-foreground'>
-                    海外仓尾程
-                  </TableHead>
-                  <TableHead className='min-w-[100px] text-right text-xs text-muted-foreground'>
-                    广告分摊
-                  </TableHead>
-                  <TableHead className='min-w-[115px] text-right text-xs text-muted-foreground'>
-                    售后补发/损耗
-                  </TableHead>
-                  <TableHead className='min-w-[120px] text-right text-xs text-muted-foreground'>
-                    净利润 / 净利率
-                  </TableHead>
-                  <TableHead className='w-[68px] pr-4 text-right text-xs text-muted-foreground'>
-                    操作
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-
-              <TableBody>
-                {filteredRows.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={12}
-                      className='h-28 text-center text-sm text-muted-foreground'
-                    >
-                      未找到匹配的 SKU 利润记录，请调整筛选条件
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredRows.map((row) => {
-                    const isLoss = row.netProfit < 0
-                    const isDi = row.channelMode === 'DI'
-                    const hasDrilldown = Boolean(row.drilldownCaseId)
-                    return (
-                      <TableRow
-                        key={row.id}
-                        onClick={
-                          hasDrilldown
-                            ? () => openDrilldownForRow(row)
-                            : undefined
-                        }
-                        className={`${
-                          hasDrilldown ? 'group cursor-pointer' : ''
-                        } ${isLoss ? 'bg-rose-500/[0.03]' : ''}`}
-                      >
-                        <TableCell className='py-3 pl-4 align-top'>
-                          <div className='font-mono text-xs font-semibold'>
-                            {row.sku}
-                          </div>
-                          <div className='mt-0.5 text-[11px] text-muted-foreground tabular-nums'>
-                            销量 {row.unitsSold}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 align-top'>
-                          <div className='text-xs font-medium'>
-                            {row.productName}
-                          </div>
-                          <div className='mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground'>
-                            <span className='inline-flex items-center gap-0.5 tabular-nums'>
-                              <Box className='h-3 w-3' />
-                              {row.cbm} CBM
-                            </span>
-                            <span>·</span>
-                            <span>
-                              {row.boxCount > 1
-                                ? `拆 ${row.boxCount} 箱`
-                                : '单箱'}
-                            </span>
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 align-top'>
-                          <Badge
-                            variant='outline'
-                            className={`h-5 px-1.5 text-[11px] font-medium ${CHANNEL_BADGE_CLASS[row.channelMode]}`}
-                          >
-                            {row.channelMode}
-                          </Badge>
-                          <div className='mt-1 text-[11px] text-muted-foreground'>
-                            {row.channelSite}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top text-xs font-semibold tabular-nums'>
-                          {formatMoney(row.netSales, currency)}
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top text-xs text-muted-foreground tabular-nums'>
-                          {formatMoney(row.procurementCost, currency)}
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          <div className='text-xs tabular-nums'>
-                            {formatMoney(row.firstMileFreight, currency)}
-                          </div>
-                          <div className='mt-0.5 text-[10px] text-muted-foreground'>
-                            {row.firstMileNote}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          <div className='text-xs tabular-nums'>
-                            {formatMoney(row.commissionOrAllowance, currency)}
-                          </div>
-                          <div
-                            className={`mt-0.5 text-[10px] ${
-                              row.channelMode === 'DSV'
-                                ? 'text-purple-600 dark:text-purple-400'
-                                : 'text-muted-foreground'
-                            }`}
-                          >
-                            {row.commissionLabel}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          {isDi ? (
-                            <span className='text-[11px] text-amber-700 tabular-nums dark:text-amber-400'>
-                              $0 / B2B直采
-                            </span>
-                          ) : (
-                            <>
-                              <div className='text-xs tabular-nums'>
-                                {formatMoney(row.lastMileFreight, currency)}
-                              </div>
-                              {row.lastMileNote && (
-                                <div className='mt-0.5 text-[10px] text-muted-foreground'>
-                                  {row.lastMileNote}
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          {isDi ? (
-                            <span className='text-[11px] text-amber-700 tabular-nums dark:text-amber-400'>
-                              $0 / B2B直采
-                            </span>
-                          ) : (
-                            <div className='text-xs tabular-nums'>
-                              {formatMoney(row.adAllocation, currency)}
-                            </div>
-                          )}
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          <div
-                            className={`text-xs tabular-nums ${
-                              row.afterSalesCost / row.netSales >= 0.05
-                                ? 'font-medium text-rose-600 dark:text-rose-400'
-                                : 'text-foreground'
-                            }`}
-                          >
-                            {formatMoney(row.afterSalesCost, currency)}
-                          </div>
-                          <div className='mt-0.5 text-[10px] text-muted-foreground'>
-                            {row.afterSalesNote}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className='py-3 text-right align-top'>
-                          <div
-                            className={`text-xs font-semibold tabular-nums ${
-                              isLoss
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-emerald-600 dark:text-emerald-400'
-                            }`}
-                          >
-                            {formatMoney(row.netProfit, currency, {
-                              signed: true,
-                            })}
-                          </div>
-                          <div
-                            className={`mt-0.5 text-[11px] tabular-nums ${
-                              isLoss
-                                ? 'font-medium text-rose-600 dark:text-rose-400'
-                                : 'text-muted-foreground'
-                            }`}
-                          >
-                            {row.netMargin > 0 ? '+' : ''}
-                            {row.netMargin.toFixed(1)}%
-                          </div>
-                        </TableCell>
-
-                        <TableCell
-                          className='py-3 pr-4 text-right align-top'
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type='button'
-                                variant='ghost'
-                                size='icon'
-                                className='h-8 w-8'
-                                onClick={(e) => e.stopPropagation()}
-                                aria-label='操作'
-                              >
-                                <MoreHorizontal className='h-4 w-4' />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align='end' className='w-44'>
-                              {hasDrilldown ? (
-                                <DropdownMenuItem
-                                  onClick={() => openDrilldownForRow(row)}
-                                >
-                                  <FileSearch className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                                  穿透查账
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem disabled>
-                                  <Info className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                                  仅汇总样本 · 无拆箱明细
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })
+        {/* 原子单行 SKU 贡献利润表 */}
+        <div className='overflow-x-auto rounded-md border bg-card'>
+          <Table>
+            <TableHeader>
+              <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                <TableHead className='pl-4 text-xs'>标准 SKU</TableHead>
+                <TableHead className='text-xs'>商品名称</TableHead>
+                <TableHead className='text-xs'>模式</TableHead>
+                <TableHead className='text-xs'>渠道站点</TableHead>
+                <TableHead className='text-right text-xs'>销量</TableHead>
+                <TableHead className='text-right text-xs'>净销售额</TableHead>
+                {visibleCols.procurementCost && (
+                  <TableHead className='text-right text-xs'>采购</TableHead>
                 )}
-              </TableBody>
-
-              {filteredRows.length > 0 && (
-                <TableFooter>
-                  <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                    <TableCell
-                      colSpan={3}
-                      className='py-2.5 pl-4 text-xs font-medium text-muted-foreground'
+                {visibleCols.firstMileFreight && (
+                  <TableHead className='text-right text-xs'>头程</TableHead>
+                )}
+                {visibleCols.commissionOrAllowance && (
+                  <TableHead className='text-right text-xs'>佣金/折让</TableHead>
+                )}
+                {visibleCols.lastMileFreight && (
+                  <TableHead className='text-right text-xs'>尾程</TableHead>
+                )}
+                {visibleCols.adAllocation && (
+                  <TableHead className='text-right text-xs'>广告</TableHead>
+                )}
+                {visibleCols.afterSalesCost && (
+                  <TableHead className='text-right text-xs'>售后</TableHead>
+                )}
+                {visibleCols.warehouseRent && (
+                  <TableHead className='text-right text-xs'>海外仓租</TableHead>
+                )}
+                <TableHead className='text-right text-xs'>贡献利润</TableHead>
+                <TableHead className='text-right text-xs'>单件贡献</TableHead>
+                <TableHead className='text-right text-xs'>贡献率</TableHead>
+                <TableHead className='text-xs'>核算状态</TableHead>
+                <TableHead className='w-[56px] pr-4 text-right text-xs'>
+                  操作
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredRows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={18}
+                    className='h-24 text-center text-xs text-muted-foreground'
+                  >
+                    当前筛选条件下无匹配 SKU 记录
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredRows.map((row) => {
+                  const isLoss = row.contributionProfit < 0
+                  const isHighlighted = highlightedRowId === row.id
+                  return (
+                    <TableRow
+                      key={row.id}
+                      className={`cursor-pointer ${
+                        isHighlighted
+                          ? 'bg-emerald-500/10 hover:bg-emerald-500/15'
+                          : isLoss
+                            ? 'bg-rose-500/[0.03] hover:bg-rose-500/[0.06]'
+                            : 'hover:bg-muted/40'
+                      }`}
+                      onClick={() => {
+                        setHighlightedRowId(row.id)
+                        setDetailRowId(row.id)
+                      }}
                     >
-                      当前筛选合计（{filteredRows.length} 条明细）
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs font-semibold tabular-nums'>
-                      {formatMoney(totals.netSales, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.procurementCost, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.firstMileFreight, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.commissionOrAllowance, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.lastMileFreight, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.adAllocation, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right text-xs text-muted-foreground tabular-nums'>
-                      {formatMoney(totals.afterSalesCost, currency)}
-                    </TableCell>
-                    <TableCell className='py-2.5 text-right'>
-                      <div
-                        className={`text-xs font-bold tabular-nums ${
-                          totals.netProfit >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
+                      <TableCell className='pl-4 font-mono text-xs font-semibold'>
+                        {row.sku}
+                      </TableCell>
+                      <TableCell className='max-w-[180px] text-xs font-medium'>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className='block truncate'>
+                              {row.productName}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side='top' className='text-xs'>
+                            {row.productName} · {row.bomDetail} · {row.cbm} CBM
+                          </TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant='outline'
+                          className={`h-5 px-1.5 text-[11px] font-medium ${CHANNEL_BADGE_CLASS[row.channelMode]}`}
+                        >
+                          {row.channelMode}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className='text-xs text-muted-foreground'>
+                        {row.channelSite}
+                      </TableCell>
+                      <TableCell className='text-right font-mono text-xs tabular-nums'>
+                        {row.unitsSold}
+                      </TableCell>
+                      <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                        {formatMoney(row.netSales, currency)}
+                      </TableCell>
+                      {visibleCols.procurementCost && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {formatMoney(-row.procurementCost, currency)}
+                        </TableCell>
+                      )}
+                      {visibleCols.firstMileFreight && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {formatMoney(-row.firstMileFreight, currency)}
+                        </TableCell>
+                      )}
+                      {visibleCols.commissionOrAllowance && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {formatMoney(-row.commissionOrAllowance, currency)}
+                        </TableCell>
+                      )}
+                      {visibleCols.lastMileFreight && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {row.channelMode === 'DI'
+                            ? '不适用'
+                            : formatMoney(-row.lastMileFreight, currency)}
+                        </TableCell>
+                      )}
+                      {visibleCols.adAllocation && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {row.channelMode === 'DI'
+                            ? '不适用'
+                            : formatMoney(
+                                -(
+                                  row.adAllocation +
+                                  row.unmappedFixAllocation
+                                ),
+                                currency
+                              )}
+                        </TableCell>
+                      )}
+                      {visibleCols.afterSalesCost && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {formatMoney(-row.afterSalesCost, currency)}
+                        </TableCell>
+                      )}
+                      {visibleCols.warehouseRent && (
+                        <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                          {row.inRentBatchScope
+                            ? rentPublished
+                              ? formatMoney(-row.warehouseRent, currency)
+                              : '待分摊'
+                            : '不适用'}
+                        </TableCell>
+                      )}
+                      <TableCell
+                        className={`text-right font-mono text-xs font-semibold tabular-nums ${
+                          isLoss
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
                         }`}
                       >
-                        {formatMoney(totals.netProfit, currency, {
+                        {formatMoney(row.contributionProfit, currency, {
                           signed: true,
                         })}
-                      </div>
-                      <div className='text-[11px] text-muted-foreground tabular-nums'>
-                        {totals.netMargin.toFixed(1)}%
-                      </div>
-                    </TableCell>
-                    <TableCell className='pr-4' />
-                  </TableRow>
-                </TableFooter>
+                      </TableCell>
+                      <TableCell className='text-right font-mono text-xs tabular-nums'>
+                        {row.unitContribution !== null
+                          ? formatMoney(row.unitContribution, currency, {
+                              decimals: 2,
+                            })
+                          : '—'}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-mono text-xs tabular-nums ${
+                          isLoss
+                            ? 'font-medium text-rose-600 dark:text-rose-400'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        {row.contributionMargin !== null
+                          ? `${row.contributionMargin.toFixed(2)}%`
+                          : '—'}
+                      </TableCell>
+                      <TableCell>{renderStatusBadge(row)}</TableCell>
+                      <TableCell
+                        className='pr-4 text-right'
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='icon'
+                              className='h-8 w-8'
+                              aria-label='操作'
+                            >
+                              <MoreHorizontal className='h-4 w-4' />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end' className='w-48'>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setHighlightedRowId(row.id)
+                                setDetailRowId(row.id)
+                              }}
+                            >
+                              <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                              查利润构成
+                            </DropdownMenuItem>
+                            {(row.sku === 'BS-DESK-001' ||
+                              row.sku === 'BS-CAB-002' ||
+                              row.sku === 'BS-TV-003') && (
+                              <DropdownMenuItem
+                                onClick={() => goToSameSkuCompare(row.sku)}
+                              >
+                                <GitCompareArrows className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                同款渠道对比
+                              </DropdownMenuItem>
+                            )}
+                            {row.inRentBatchScope && (
+                              <DropdownMenuItem onClick={goToRentAllocation}>
+                                <Calculator className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                {rentPublished
+                                  ? '复算海外仓租分摊'
+                                  : '去试算待分摊仓租'}
+                              </DropdownMenuItem>
+                            )}
+                            {row.drilldownCaseId && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    openOrderDrilldown(
+                                      row.drilldownCaseId!,
+                                      row.id
+                                    )
+                                  }
+                                >
+                                  <FileSearch className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                  穿透典型订单 ({row.drilldownCaseId})
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
               )}
-            </Table>
-          </div>
+            </TableBody>
+            {filteredRows.length > 0 && (
+              <TableFooter>
+                <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                  <TableCell
+                    colSpan={4}
+                    className='pl-4 text-xs font-medium text-muted-foreground'
+                  >
+                    当前筛选合计（{filteredRows.length} 条样本）
+                  </TableCell>
+                  <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                    {totals.unitsSold}
+                  </TableCell>
+                  <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                    {formatMoney(totals.netSales, currency)}
+                  </TableCell>
+                  {visibleCols.procurementCost && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.procurementCost, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.firstMileFreight && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.firstMileFreight, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.commissionOrAllowance && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.commissionOrAllowance, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.lastMileFreight && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.lastMileFreight, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.adAllocation && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.adAllocation, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.afterSalesCost && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.afterSalesCost, currency)}
+                    </TableCell>
+                  )}
+                  {visibleCols.warehouseRent && (
+                    <TableCell className='text-right font-mono text-xs text-muted-foreground tabular-nums'>
+                      {formatMoney(-totals.warehouseRent, currency)}
+                    </TableCell>
+                  )}
+                  <TableCell
+                    className={`text-right font-mono text-xs font-bold tabular-nums ${
+                      totals.contributionProfit >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {formatMoney(totals.contributionProfit, currency, {
+                      signed: true,
+                    })}
+                  </TableCell>
+                  <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                    {totals.unitContribution !== null
+                      ? formatMoney(totals.unitContribution, currency, {
+                          decimals: 2,
+                        })
+                      : '—'}
+                  </TableCell>
+                  <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                    {totals.contributionMargin !== null
+                      ? `${totals.contributionMargin.toFixed(2)}%`
+                      : '—'}
+                  </TableCell>
+                  <TableCell colSpan={2} />
+                </TableRow>
+              </TableFooter>
+            )}
+          </Table>
         </div>
       </Main>
 
-      {/* 次级层 2：右侧滑出单据穿透抽屉 */}
+      {/* 75% 宽右侧抽屉 1：SKU 贡献利润构成与来源复算 */}
+      <ProfitDetailSheet
+        open={Boolean(detailRow)}
+        onOpenChange={(open) => {
+          if (!open) setDetailRowId(null)
+        }}
+        row={detailRow}
+        currency={currency}
+        rentPublished={rentPublished}
+        onOpenOrderDrilldown={(caseId) =>
+          openOrderDrilldown(caseId, detailRow?.id ?? null)
+        }
+        onGoToRentAllocation={goToRentAllocation}
+        onOpenSameSkuCompare={goToSameSkuCompare}
+      />
+
+      {/* 75% 宽右侧抽屉 2：跨期订单拆箱/补发/退款穿透复算 */}
       <DrilldownSheet
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
-        selectedRow={selectedRow}
-        initialCaseId={activeCaseId}
+        open={drilldownOpen}
+        onOpenChange={setDrilldownOpen}
+        selectedRow={drilldownRow}
+        initialCaseId={drilldownCaseId}
         currency={currency}
       />
-    </>
+    </TooltipProvider>
   )
 }

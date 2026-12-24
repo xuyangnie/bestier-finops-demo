@@ -1,8 +1,9 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
   Box,
+  CalendarClock,
   CheckCircle2,
   Copy,
   FileSpreadsheet,
@@ -22,9 +23,11 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { Switch } from '@/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -36,16 +39,16 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   type ChannelMode,
+  type ComputedSkuProfitRow,
   type Currency,
   DRILLDOWN_CASES,
-  type SkuProfitRow,
   formatMoney,
 } from './data'
 
 interface DrilldownSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  selectedRow: SkuProfitRow | null
+  selectedRow: ComputedSkuProfitRow | null
   initialCaseId: string
   currency: Currency
 }
@@ -72,17 +75,38 @@ export function DrilldownSheet({
 }: DrilldownSheetProps) {
   const [activeCaseId, setActiveCaseId] = useState<string>(initialCaseId)
   const [activeTab, setActiveTab] = useState<string>('order')
+  const [showFullOrder, setShowFullOrder] = useState<boolean>(false)
 
   useEffect(() => {
     if (open) {
       setActiveCaseId(initialCaseId)
       setActiveTab('order')
+      setShowFullOrder(false)
     }
   }, [open, initialCaseId])
 
   const auditCase =
     DRILLDOWN_CASES[activeCaseId] ?? DRILLDOWN_CASES['AMZ-202601-8801']
   const moneyDecimals = auditCase.channelMode === 'DSV' ? 2 : 0
+  const focusSku = selectedRow?.sku ?? auditCase.focusSku
+  const hasMultiSku = auditCase.orderItems.length > 1
+
+  const visibleOrderItems = useMemo(() => {
+    if (showFullOrder || !hasMultiSku) return auditCase.orderItems
+    const filtered = auditCase.orderItems.filter((i) => i.sku === focusSku)
+    return filtered.length > 0 ? filtered : auditCase.orderItems
+  }, [auditCase.orderItems, focusSku, hasMultiSku, showFullOrder])
+
+  const visiblePackages = useMemo(() => {
+    if (showFullOrder || !hasMultiSku) return auditCase.packages
+    const filtered = auditCase.packages.filter((p) => p.sku.includes(focusSku))
+    return filtered.length > 0 ? filtered : auditCase.packages
+  }, [auditCase.packages, focusSku, hasMultiSku, showFullOrder])
+
+  const visibleRefunds = useMemo(() => {
+    if (showFullOrder || !hasMultiSku) return auditCase.refunds
+    return auditCase.refunds.filter((r) => r.sku === focusSku)
+  }, [auditCase.refunds, focusSku, hasMultiSku, showFullOrder])
 
   const handleCopyId = (id: string) => {
     navigator.clipboard?.writeText(id)
@@ -105,7 +129,7 @@ export function DrilldownSheet({
               {auditCase.channelMode}
             </Badge>
             <SheetTitle className='text-lg font-semibold tracking-tight'>
-              单据穿透查账 · {auditCase.caseId}
+              单据穿透复算 · {auditCase.caseId}
             </SheetTitle>
             <Button
               variant='ghost'
@@ -120,56 +144,145 @@ export function DrilldownSheet({
           <SheetDescription className='text-xs'>
             {auditCase.title} · {auditCase.channelSite} · 下单日{' '}
             <span className='tabular-nums'>{auditCase.orderDate}</span>
-            {selectedRow && (
-              <span className='ml-2 text-foreground/80'>
-                （入口行：{selectedRow.sku} / {selectedRow.channelSite}）
-              </span>
-            )}
           </SheetDescription>
 
-          {/* 快捷切换三大典型渠道穿透案例 */}
-          <div className='mt-2 flex flex-wrap items-center gap-1.5 pt-1'>
-            <span className='mr-1 text-xs text-muted-foreground'>
-              切换穿透案例：
-            </span>
-            {CASE_SWITCHER_LIST.map((item) => {
-              const isActive = item.id === auditCase.caseId
-              return (
-                <Button
-                  key={item.id}
-                  type='button'
-                  size='sm'
-                  variant={isActive ? 'default' : 'outline'}
-                  className='h-7 px-2.5 text-xs'
-                  onClick={() => setActiveCaseId(item.id)}
-                >
-                  {item.label}
-                  <span className='ml-1.5 font-mono text-[11px] opacity-80'>
-                    {item.shortId}
-                  </span>
-                </Button>
-              )
-            })}
+          {/* 快捷切换三大典型案例 + 看整单开关 */}
+          <div className='mt-2 flex flex-wrap items-center justify-between gap-2 pt-1'>
+            <div className='flex flex-wrap items-center gap-1.5'>
+              <span className='mr-1 text-xs text-muted-foreground'>
+                切换案例：
+              </span>
+              {CASE_SWITCHER_LIST.map((item) => {
+                const isActive = item.id === auditCase.caseId
+                return (
+                  <Button
+                    key={item.id}
+                    type='button'
+                    size='sm'
+                    variant={isActive ? 'default' : 'outline'}
+                    className='h-7 px-2.5 text-xs'
+                    onClick={() => {
+                      setActiveCaseId(item.id)
+                      setShowFullOrder(false)
+                    }}
+                  >
+                    {item.label}
+                    <span className='ml-1.5 font-mono text-[11px] opacity-80'>
+                      {item.shortId}
+                    </span>
+                  </Button>
+                )
+              })}
+            </div>
+
+            {hasMultiSku && (
+              <label className='flex cursor-pointer items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1 text-xs'>
+                <Switch
+                  checked={showFullOrder}
+                  onCheckedChange={setShowFullOrder}
+                />
+                <span>
+                  {showFullOrder
+                    ? '当前：查看整单（含全部 SKU）'
+                    : `当前：仅看 ${focusSku}`}
+                </span>
+              </label>
+            )}
           </div>
         </SheetHeader>
 
         {/* 中部可滚动正文 */}
         <div className='flex-1 overflow-y-auto px-6 py-5'>
           <div className='space-y-5'>
-            {/* 显眼提示卡片：防重复计数校验通过 */}
+            {/* 顶部财务复算核心结论（先回答对 2 月利润影响多少） */}
+            {auditCase.periodImpactHeadline && (
+              <div className='rounded-lg border border-blue-500/30 bg-blue-500/5 p-4'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div className='flex items-center gap-2 text-sm font-semibold'>
+                    <CalendarClock className='h-4 w-4 text-primary' />
+                    <span>
+                      本单对 {auditCase.periodImpactHeadline.period}{' '}
+                      {auditCase.periodImpactHeadline.sku} 贡献影响：
+                      <span className='ml-1 font-mono text-base text-rose-600 tabular-nums dark:text-rose-400'>
+                        {formatMoney(
+                          auditCase.periodImpactHeadline.skuImpactUsd,
+                          currency
+                        )}
+                      </span>
+                    </span>
+                  </div>
+                  <div className='flex flex-wrap items-center gap-2 text-xs'>
+                    <Badge variant='outline' className='bg-background font-mono tabular-nums'>
+                      整单累计净销售{' '}
+                      {formatMoney(
+                        auditCase.periodImpactHeadline.orderCumulativeNetSalesUsd,
+                        currency
+                      )}
+                    </Badge>
+                    <Badge variant='outline' className='bg-background font-mono tabular-nums'>
+                      平台净打款{' '}
+                      {formatMoney(
+                        auditCase.periodImpactHeadline.platformNetPayoutUsd,
+                        currency
+                      )}
+                    </Badge>
+                  </div>
+                </div>
+                <p className='mt-1.5 text-xs font-medium text-foreground/90'>
+                  构成：{auditCase.periodImpactHeadline.skuImpactFormula}
+                </p>
+                <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                  {auditCase.periodImpactHeadline.reconcileNote}
+                </p>
+
+                {/* 跨月业务事实时间轴 */}
+                {auditCase.timeline && auditCase.timeline.length > 0 && (
+                  <div className='mt-3 overflow-hidden rounded-md border bg-background'>
+                    <Table>
+                      <TableHeader>
+                        <TableRow className='bg-muted/40'>
+                          <TableHead className='w-[104px] pl-3 text-xs'>
+                            时间
+                          </TableHead>
+                          <TableHead className='text-xs'>业务事实</TableHead>
+                          <TableHead className='pr-3 text-xs'>
+                            对利润数据的影响
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {auditCase.timeline.map((ev) => (
+                          <TableRow key={`${ev.date}-${ev.fact}`}>
+                            <TableCell className='pl-3 font-mono text-xs tabular-nums text-muted-foreground'>
+                              {ev.date}
+                            </TableCell>
+                            <TableCell className='text-xs font-medium'>
+                              {ev.fact}
+                            </TableCell>
+                            <TableCell className='pr-3 text-xs text-muted-foreground'>
+                              {ev.profitImpact}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 防重复计数校验通过卡片 */}
             <Alert className='border-emerald-500/40 bg-emerald-500/5'>
               <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <AlertTitle className='flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400'>
-                  防重复计数校验通过（Anti-Duplication PASS）
-                  <Badge
-                    variant='outline'
-                    className='border-emerald-500/40 bg-emerald-500/10 font-mono text-[11px] text-emerald-700 dark:text-emerald-400'
-                  >
-                    聚合粒度 {auditCase.dedupCheck.grain}
-                  </Badge>
-                </AlertTitle>
-              </div>
+              <AlertTitle className='flex flex-wrap items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400'>
+                防重复计数校验通过（Anti-Duplication PASS）
+                <Badge
+                  variant='outline'
+                  className='border-emerald-500/40 bg-emerald-500/10 font-mono text-[11px] text-emerald-700 dark:text-emerald-400'
+                >
+                  聚合粒度 {auditCase.dedupCheck.grain}
+                </Badge>
+              </AlertTitle>
               <AlertDescription className='mt-1.5 space-y-2 text-xs text-foreground/85'>
                 <p>{auditCase.dedupCheck.explanation}</p>
                 {auditCase.dedupCheck.packageMultiplier > 1 && (
@@ -216,13 +329,6 @@ export function DrilldownSheet({
                           { decimals: moneyDecimals }
                         )}
                       </span>
-                      {auditCase.packages.some(
-                        (p) => p.packageType === 'replacement'
-                      ) && (
-                        <span className='text-[11px] text-emerald-700/80 dark:text-emerald-400/80'>
-                          （补发箱加入后收入不变）
-                        </span>
-                      )}
                     </div>
                   </div>
                 )}
@@ -254,17 +360,6 @@ export function DrilldownSheet({
                     { decimals: moneyDecimals }
                   )}
                 </div>
-                {auditCase.reconciliationSummary.cumulativeNetSales !==
-                  undefined && (
-                  <div className='mt-0.5 text-[11px] text-muted-foreground tabular-nums'>
-                    累计净销{' '}
-                    {formatMoney(
-                      auditCase.reconciliationSummary.cumulativeNetSales,
-                      currency,
-                      { decimals: moneyDecimals }
-                    )}
-                  </div>
-                )}
               </button>
 
               <button
@@ -284,7 +379,7 @@ export function DrilldownSheet({
                   dwd_shipment_package
                 </div>
                 <div className='mt-1.5 text-sm font-semibold tabular-nums'>
-                  {auditCase.packages.length} 个包裹
+                  {visiblePackages.length} 个包裹
                 </div>
               </button>
 
@@ -344,17 +439,6 @@ export function DrilldownSheet({
                     { decimals: moneyDecimals }
                   )}
                 </div>
-                {auditCase.reconciliationSummary.expectedReceivable !==
-                  undefined && (
-                  <div className='mt-0.5 text-[11px] text-muted-foreground tabular-nums'>
-                    预期应收{' '}
-                    {formatMoney(
-                      auditCase.reconciliationSummary.expectedReceivable,
-                      currency,
-                      { decimals: moneyDecimals }
-                    )}
-                  </div>
-                )}
               </button>
             </div>
 
@@ -362,72 +446,50 @@ export function DrilldownSheet({
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className='grid w-full grid-cols-4'>
                 <TabsTrigger value='order' className='text-xs'>
-                  订单明细 ({auditCase.orderItems.length})
+                  订单明细 ({visibleOrderItems.length})
                 </TabsTrigger>
                 <TabsTrigger value='package' className='text-xs'>
-                  拆箱与补发 ({auditCase.packages.length})
+                  拆箱与补发 ({visiblePackages.length})
                 </TabsTrigger>
                 <TabsTrigger value='refund' className='text-xs'>
-                  退款/索赔 ({auditCase.refunds.length})
+                  退款/索赔 ({visibleRefunds.length})
                 </TabsTrigger>
                 <TabsTrigger value='settlement' className='text-xs'>
                   结算流水 ({auditCase.settlements.length})
                 </TabsTrigger>
               </TabsList>
 
-              {/* Tab 1: dwd_order_item */}
+              {/* Tab 1 */}
               <TabsContent value='order' className='mt-4 space-y-3'>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-2 text-sm font-medium'>
                     <Layers className='h-4 w-4 text-primary' />
                     <span>订单商品明细表（dwd_order_item）</span>
                   </div>
-                  {auditCase.orderItems.reduce(
-                    (sum, i) => sum + i.salesTaxExcluded,
-                    0
-                  ) > 0 && (
-                    <Badge
-                      variant='outline'
-                      className='border-amber-500/40 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-400'
-                    >
-                      已剔除价外销售税{' '}
-                      <span className='ml-1 font-semibold tabular-nums'>
-                        {formatMoney(
-                          auditCase.orderItems.reduce(
-                            (sum, i) => sum + i.salesTaxExcluded,
-                            0
-                          ),
-                          currency
-                        )}
-                      </span>
-                    </Badge>
-                  )}
                 </div>
-
                 <div className='rounded-md border'>
                   <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>内部 SKU</TableHead>
-                        <TableHead>商品与拆箱属性</TableHead>
+                        <TableHead>商品名称</TableHead>
+                        <TableHead>拆箱属性</TableHead>
                         <TableHead className='text-right'>数量</TableHead>
                         <TableHead className='text-right'>净销售额</TableHead>
                         <TableHead className='text-right'>价外税(剔除)</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {auditCase.orderItems.map((item) => (
+                      {visibleOrderItems.map((item) => (
                         <TableRow key={item.lineId}>
                           <TableCell className='font-mono text-xs font-medium'>
                             {item.sku}
                           </TableCell>
-                          <TableCell>
-                            <div className='text-xs font-medium'>
-                              {item.productName}
-                            </div>
-                            <div className='text-[11px] text-muted-foreground'>
-                              {item.bomNote}
-                            </div>
+                          <TableCell className='text-xs font-medium'>
+                            {item.productName}
+                          </TableCell>
+                          <TableCell className='text-xs text-muted-foreground'>
+                            {item.bomNote}
                           </TableCell>
                           <TableCell className='text-right text-xs tabular-nums'>
                             {item.qty}
@@ -451,31 +513,18 @@ export function DrilldownSheet({
                     </TableBody>
                   </Table>
                 </div>
-
-                {auditCase.reconciliationSummary.cumulativeNetSalesNote && (
-                  <div className='rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground'>
-                    <span className='font-medium text-foreground'>
-                      跨月销售调整口径：
-                    </span>
-                    {auditCase.reconciliationSummary.cumulativeNetSalesNote}
-                  </div>
-                )}
               </TabsContent>
 
-              {/* Tab 2: dwd_shipment_package */}
+              {/* Tab 2 */}
               <TabsContent value='package' className='mt-4 space-y-3'>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-2 text-sm font-medium'>
                     <Box className='h-4 w-4 text-primary' />
                     <span>拆箱与补发包裹表（dwd_shipment_package）</span>
                   </div>
-                  <span className='text-xs text-muted-foreground'>
-                    一对多拆箱履约明细
-                  </span>
                 </div>
-
                 <div className='space-y-2.5'>
-                  {auditCase.packages.map((pkg) => {
+                  {visiblePackages.map((pkg) => {
                     const isReplacement = pkg.packageType === 'replacement'
                     const isFob = pkg.packageType === 'fob_container'
                     return (
@@ -506,7 +555,7 @@ export function DrilldownSheet({
                                     variant='outline'
                                     className='border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-400'
                                   >
-                                    FOB 整柜提单 · 尾程 $0 / B2B直采
+                                    FOB 整柜提单 · 尾程 $0
                                   </Badge>
                                 ) : (
                                   <Badge variant='outline' className='text-[11px]'>
@@ -565,30 +614,22 @@ export function DrilldownSheet({
                 </div>
               </TabsContent>
 
-              {/* Tab 3: dwd_refund */}
+              {/* Tab 3 */}
               <TabsContent value='refund' className='mt-4 space-y-3'>
                 <div className='flex items-center gap-2 text-sm font-medium'>
                   <RotateCcw className='h-4 w-4 text-primary' />
                   <span>退款与索赔明细表（dwd_refund）</span>
                 </div>
-
-                {auditCase.refunds.length === 0 ? (
+                {visibleRefunds.length === 0 ? (
                   <Card>
                     <CardContent className='flex items-center gap-3 p-4 text-sm text-muted-foreground'>
                       <CheckCircle2 className='h-5 w-5 text-emerald-600' />
-                      <div>
-                        <div className='font-medium text-foreground'>
-                          本单无零散退款记录
-                        </div>
-                        <div className='text-xs'>
-                          DI 整柜直采采用年度固定质量备品折让（1%），无 C 端退货与单笔部分退款。
-                        </div>
-                      </div>
+                      <div className='text-xs'>当前范围内无退款记录。</div>
                     </CardContent>
                   </Card>
                 ) : (
                   <div className='space-y-2.5'>
-                    {auditCase.refunds.map((ref) => (
+                    {visibleRefunds.map((ref) => (
                       <Card
                         key={ref.refundId}
                         className={
@@ -604,14 +645,7 @@ export function DrilldownSheet({
                                 <span className='font-mono text-xs font-semibold'>
                                   {ref.refundId}
                                 </span>
-                                <Badge
-                                  variant='outline'
-                                  className={
-                                    ref.status === 'pending_dispute'
-                                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                                      : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                                  }
-                                >
+                                <Badge variant='outline' className='text-[11px]'>
                                   {ref.refundType}
                                 </Badge>
                                 <Badge variant='secondary' className='text-[11px]'>
@@ -650,7 +684,7 @@ export function DrilldownSheet({
                 )}
               </TabsContent>
 
-              {/* Tab 4: dwd_settlement_line */}
+              {/* Tab 4 */}
               <TabsContent value='settlement' className='mt-4 space-y-3'>
                 <div className='flex items-center justify-between'>
                   <div className='flex items-center gap-2 text-sm font-medium'>
@@ -661,13 +695,12 @@ export function DrilldownSheet({
                     {auditCase.settlements[0]?.settlementId}
                   </Badge>
                 </div>
-
                 <div className='rounded-md border'>
                   <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>结算科目</TableHead>
-                        <TableHead>账期 / 跨月说明</TableHead>
+                        <TableHead>账期说明</TableHead>
                         <TableHead>打款日</TableHead>
                         <TableHead className='text-right'>结算金额</TableHead>
                       </TableRow>
@@ -675,21 +708,11 @@ export function DrilldownSheet({
                     <TableBody>
                       {auditCase.settlements.map((line, idx) => (
                         <TableRow key={`${line.settlementId}-${idx}`}>
-                          <TableCell>
-                            <div className='text-xs font-medium'>
-                              {line.entryType}
-                            </div>
-                            <div className='text-[11px] text-muted-foreground'>
-                              {line.timingNote}
-                            </div>
+                          <TableCell className='text-xs font-medium'>
+                            {line.entryType}
                           </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant='outline'
-                              className='text-[11px] font-normal'
-                            >
-                              {line.accountingPeriod}
-                            </Badge>
+                          <TableCell className='text-xs text-muted-foreground'>
+                            {line.accountingPeriod} · {line.timingNote}
                           </TableCell>
                           <TableCell className='text-xs text-muted-foreground tabular-nums'>
                             {line.payoutDate}
@@ -721,7 +744,6 @@ export function DrilldownSheet({
 
             <Separator />
 
-            {/* 底部单据口径核对总结 */}
             <div className='rounded-lg border bg-muted/40 p-4'>
               <div className='flex items-center gap-2 text-xs font-semibold text-foreground'>
                 <AlertTriangle className='h-3.5 w-3.5 text-amber-600' />
@@ -733,6 +755,16 @@ export function DrilldownSheet({
             </div>
           </div>
         </div>
+
+        <SheetFooter className='border-t px-6 py-4'>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => onOpenChange(false)}
+          >
+            关闭
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   )
