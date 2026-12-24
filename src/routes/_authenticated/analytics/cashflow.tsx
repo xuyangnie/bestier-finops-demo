@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   ArrowRightLeft,
@@ -30,19 +30,19 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import {
   Table,
   TableBody,
@@ -574,153 +574,158 @@ function CashflowPage() {
         </Card>
       </Main>
 
-      {/* CAD 外币清算示例 Dialog */}
-      <Dialog open={cadDialogOpen} onOpenChange={setCadDialogOpen}>
-        <DialogContent className='sm:max-w-lg'>
-          <DialogHeader>
+      {/* CAD 外币清算示例 Sheet */}
+      <Sheet open={cadDialogOpen} onOpenChange={setCadDialogOpen}>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
             <div className='flex items-center gap-2'>
               <div className='flex h-8 w-8 items-center justify-center rounded-md bg-muted'>
                 <Landmark className='h-4 w-4 text-foreground' />
               </div>
               <div>
-                <DialogTitle className='text-base'>
+                <SheetTitle className='text-base'>
                   CAD 外币清算与汇兑损益明细
-                </DialogTitle>
-                <DialogDescription className='font-mono text-xs'>
+                </SheetTitle>
+                <SheetDescription className='font-mono text-xs'>
                   {CAD_SETTLEMENT_EXAMPLE.batchNo} ·{' '}
                   {CAD_SETTLEMENT_EXAMPLE.channel}
-                </DialogDescription>
+                </SheetDescription>
               </div>
             </div>
-          </DialogHeader>
+          </SheetHeader>
 
-          <div className='space-y-4 text-sm'>
-            {/* 基本清算信息 */}
-            <div className='grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-xs'>
-              <div>
-                <div className='text-muted-foreground'>平台结算周期</div>
-                <div className='mt-0.5 font-medium tabular-nums'>
-                  {CAD_SETTLEMENT_EXAMPLE.settlementPeriod}
-                </div>
-              </div>
-              <div>
-                <div className='text-muted-foreground'>实际结汇日期</div>
-                <div className='mt-0.5 font-medium tabular-nums'>
-                  {CAD_SETTLEMENT_EXAMPLE.settlementDate}
-                </div>
-              </div>
-              <div className='col-span-2'>
-                <div className='text-muted-foreground'>清算与结汇通道</div>
-                <div className='mt-0.5 font-medium'>
-                  {CAD_SETTLEMENT_EXAMPLE.bankChannel}
-                </div>
-              </div>
-            </div>
-
-            {/* 核算明细 */}
-            <div className='space-y-2.5 text-xs'>
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  原币回款金额（Amazon CA 净结余）
-                </span>
-                <span className='font-mono font-semibold tabular-nums'>
-                  CAD{' '}
-                  {CAD_SETTLEMENT_EXAMPLE.grossPayoutCad.toLocaleString(
-                    'en-US',
-                    {
-                      minimumFractionDigits: 2,
-                    }
-                  )}
-                </span>
-              </div>
-
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  记账汇率（{CAD_SETTLEMENT_EXAMPLE.bookingDate}）
-                </span>
-                <span className='font-mono tabular-nums'>
-                  1 CAD = {CAD_SETTLEMENT_EXAMPLE.bookingRate.toFixed(4)} RMB
-                </span>
-              </div>
-
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  账面应收折算 RMB
-                </span>
-                <span className='font-medium tabular-nums'>
-                  {formatRmb(CAD_SETTLEMENT_EXAMPLE.bookedRmb)}
-                </span>
-              </div>
-
-              <Separator />
-
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  银行及第三方清算手续费（
-                  {CAD_SETTLEMENT_EXAMPLE.clearingFeeRate}）
-                </span>
-                <span className='font-mono text-rose-600 tabular-nums dark:text-rose-400'>
-                  -CAD {CAD_SETTLEMENT_EXAMPLE.clearingFeeCad.toFixed(2)}（
-                  {formatRmb(-CAD_SETTLEMENT_EXAMPLE.clearingFeeRmb)}）
-                </span>
-              </div>
-
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  实际结汇牌价（银行买入价）
-                </span>
-                <span className='font-mono tabular-nums'>
-                  1 CAD = {CAD_SETTLEMENT_EXAMPLE.actualBankRate.toFixed(4)} RMB
-                  <span className='ml-1.5 text-rose-600 dark:text-rose-400'>
-                    ({CAD_SETTLEMENT_EXAMPLE.rateSpread.toFixed(4)})
-                  </span>
-                </span>
-              </div>
-
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground'>
-                  实际到账 RMB（CAD{' '}
-                  {CAD_SETTLEMENT_EXAMPLE.netConvertibleCad.toLocaleString(
-                    'en-US',
-                    { minimumFractionDigits: 2 }
-                  )}{' '}
-                  × {CAD_SETTLEMENT_EXAMPLE.actualBankRate.toFixed(4)}）
-                </span>
-                <span className='text-sm font-bold text-emerald-600 tabular-nums dark:text-emerald-400'>
-                  {formatRmb(CAD_SETTLEMENT_EXAMPLE.actualReceivedRmb)}
-                </span>
-              </div>
-
-              <Separator />
-
-              <div className='flex items-center justify-between rounded-md border border-rose-500/20 bg-rose-500/5 px-3 py-2'>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='space-y-5 text-sm'>
+              {/* 基本清算信息 */}
+              <div className='grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-xs'>
                 <div>
-                  <div className='font-medium text-rose-700 dark:text-rose-400'>
-                    本笔最终汇兑损益 (FX)
-                  </div>
-                  <div className='text-[11px] text-muted-foreground'>
-                    含清算手续费总差额{' '}
-                    {formatRmb(CAD_SETTLEMENT_EXAMPLE.totalVarianceRmb)}
+                  <div className='text-muted-foreground'>平台结算周期</div>
+                  <div className='mt-0.5 font-medium tabular-nums'>
+                    {CAD_SETTLEMENT_EXAMPLE.settlementPeriod}
                   </div>
                 </div>
-                <div className='text-right tabular-nums'>
-                  <div className='text-sm font-bold text-rose-600 dark:text-rose-400'>
-                    {formatRmb(CAD_SETTLEMENT_EXAMPLE.fxGainLossRmb)}
+                <div>
+                  <div className='text-muted-foreground'>实际结汇日期</div>
+                  <div className='mt-0.5 font-medium tabular-nums'>
+                    {CAD_SETTLEMENT_EXAMPLE.settlementDate}
                   </div>
-                  <div className='text-[11px] text-muted-foreground'>
-                    ≈ -${Math.abs(CAD_SETTLEMENT_EXAMPLE.fxGainLossUsd).toFixed(2)}{' '}
-                    USD
+                </div>
+                <div className='col-span-2'>
+                  <div className='text-muted-foreground'>清算与结汇通道</div>
+                  <div className='mt-0.5 font-medium'>
+                    {CAD_SETTLEMENT_EXAMPLE.bankChannel}
                   </div>
                 </div>
               </div>
 
-              <p className='rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground'>
-                {CAD_SETTLEMENT_EXAMPLE.accountingNote}
-              </p>
+              {/* 核算明细 */}
+              <div className='space-y-2.5 text-xs'>
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    原币回款金额（Amazon CA 净结余）
+                  </span>
+                  <span className='font-mono font-semibold tabular-nums'>
+                    CAD{' '}
+                    {CAD_SETTLEMENT_EXAMPLE.grossPayoutCad.toLocaleString(
+                      'en-US',
+                      {
+                        minimumFractionDigits: 2,
+                      }
+                    )}
+                  </span>
+                </div>
+
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    记账汇率（{CAD_SETTLEMENT_EXAMPLE.bookingDate}）
+                  </span>
+                  <span className='font-mono tabular-nums'>
+                    1 CAD = {CAD_SETTLEMENT_EXAMPLE.bookingRate.toFixed(4)} RMB
+                  </span>
+                </div>
+
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    账面应收折算 RMB
+                  </span>
+                  <span className='font-medium tabular-nums'>
+                    {formatRmb(CAD_SETTLEMENT_EXAMPLE.bookedRmb)}
+                  </span>
+                </div>
+
+                <Separator />
+
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    银行及第三方清算手续费（
+                    {CAD_SETTLEMENT_EXAMPLE.clearingFeeRate}）
+                  </span>
+                  <span className='font-mono text-rose-600 tabular-nums dark:text-rose-400'>
+                    -CAD {CAD_SETTLEMENT_EXAMPLE.clearingFeeCad.toFixed(2)}（
+                    {formatRmb(-CAD_SETTLEMENT_EXAMPLE.clearingFeeRmb)}）
+                  </span>
+                </div>
+
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    实际结汇牌价（银行买入价）
+                  </span>
+                  <span className='font-mono tabular-nums'>
+                    1 CAD = {CAD_SETTLEMENT_EXAMPLE.actualBankRate.toFixed(4)} RMB
+                    <span className='ml-1.5 text-rose-600 dark:text-rose-400'>
+                      ({CAD_SETTLEMENT_EXAMPLE.rateSpread.toFixed(4)})
+                    </span>
+                  </span>
+                </div>
+
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground'>
+                    实际到账 RMB（CAD{' '}
+                    {CAD_SETTLEMENT_EXAMPLE.netConvertibleCad.toLocaleString(
+                      'en-US',
+                      { minimumFractionDigits: 2 }
+                    )}{' '}
+                    × {CAD_SETTLEMENT_EXAMPLE.actualBankRate.toFixed(4)}）
+                  </span>
+                  <span className='text-sm font-bold text-emerald-600 tabular-nums dark:text-emerald-400'>
+                    {formatRmb(CAD_SETTLEMENT_EXAMPLE.actualReceivedRmb)}
+                  </span>
+                </div>
+
+                <Separator />
+
+                <div className='flex items-center justify-between rounded-md border border-rose-500/20 bg-rose-500/5 px-3 py-2'>
+                  <div>
+                    <div className='font-medium text-rose-700 dark:text-rose-400'>
+                      本笔最终汇兑损益 (FX)
+                    </div>
+                    <div className='text-[11px] text-muted-foreground'>
+                      含清算手续费总差额{' '}
+                      {formatRmb(CAD_SETTLEMENT_EXAMPLE.totalVarianceRmb)}
+                    </div>
+                  </div>
+                  <div className='text-right tabular-nums'>
+                    <div className='text-sm font-bold text-rose-600 dark:text-rose-400'>
+                      {formatRmb(CAD_SETTLEMENT_EXAMPLE.fxGainLossRmb)}
+                    </div>
+                    <div className='text-[11px] text-muted-foreground'>
+                      ≈ -${Math.abs(CAD_SETTLEMENT_EXAMPLE.fxGainLossUsd).toFixed(2)}{' '}
+                      USD
+                    </div>
+                  </div>
+                </div>
+
+                <p className='rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground'>
+                  {CAD_SETTLEMENT_EXAMPLE.accountingNote}
+                </p>
+              </div>
             </div>
           </div>
 
-          <DialogFooter>
+          <SheetFooter className='flex-row justify-end gap-2 border-t px-6 py-4'>
             <Button
               variant='outline'
               size='sm'
@@ -733,9 +738,9 @@ function CashflowPage() {
             <Button size='sm' onClick={() => setCadDialogOpen(false)}>
               关闭
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </>
   )
 }

@@ -80,6 +80,83 @@ export interface RuleVersionRecord {
   isCurrent?: boolean
 }
 
+export type ReconScenarioCategory =
+  | '销售与退款'
+  | '结算与资金'
+  | '商超应收'
+  | '仓储与物流'
+
+export interface ReconRuleItem {
+  id: string
+  name: string
+  scenarioTag: string
+  category: ReconScenarioCategory
+  leftSource: string
+  rightSource: string
+  matchKeys: string
+  toleranceAmount: string
+  toleranceNote?: string
+  crossDayWindowDays: number
+  crossDayWindowLabel: string
+  autoPolicy: string
+  autoPolicyDetail?: string
+  enabled: boolean
+  updatedAt: string
+}
+
+export interface EcommercePlatformConnector {
+  id: string
+  name: string
+  sites: string
+  settlementMode: '3P' | 'DSV' | 'DI / 3P' | 'DTC'
+  authMethod: 'SP-API' | 'EDI SFTP' | 'REST API / SFTP' | 'OAuth'
+  sellerOrVendorId: string
+  settlementCycle: string
+  excludeSalesTax: boolean
+  enabled: boolean
+  status: 'healthy' | 'warning'
+  statusNote?: string
+  lastSyncAt: string
+}
+
+export interface PaymentBankConnector {
+  id: string
+  institution: string
+  accountName: string
+  accountSuffix: string
+  currency: string
+  syncMethod: 'API' | 'SFTP' | '银企直连'
+  syncFrequency: string
+  glAccount: string
+  enabled: boolean
+  status: 'healthy' | 'warning'
+  lastSyncAt: string
+}
+
+export interface ErpMidPlatformConnector {
+  id: string
+  name: string
+  direction: '下游凭证推送' | '上游只读同步'
+  connectionMethod: 'OpenAPI' | 'PG Read-only' | 'REST API'
+  ledgerOrEntityCode: string
+  endpoint: string
+  voucherPushEnabled: boolean
+  enabled: boolean
+  status: 'healthy' | 'warning'
+  lastSyncAt: string
+}
+
+export interface AdPlatformConnector {
+  id: string
+  platform: string
+  profileId: string
+  attributionWindow: '7天' | '14天' | '30天'
+  brandAllocationBasis: string
+  enabled: boolean
+  status: 'healthy' | 'warning'
+  lastSyncAt: string
+}
+
 export const INITIAL_CONNECTORS: ConnectorItem[] = [
   {
     id: 'conn-amz-sp',
@@ -503,5 +580,270 @@ export const INITIAL_RULE_VERSIONS: RuleVersionRecord[] = [
     operator: '数据架构师',
     updatedAt: '2024-12-20 19:05',
     summary: '统一全渠道原始时间戳至 UTC+8 财务账期，明确 DI 整柜 FOB 订单不参与海外仓与尾程分摊',
+  },
+]
+
+export const INITIAL_RECON_RULES: ReconRuleItem[] = [
+  {
+    id: 'recon-3p-order',
+    name: '交易与退款对账 (3P)',
+    scenarioTag: '3P',
+    category: '销售与退款',
+    leftSource: '中台订单/退款表',
+    rightSource: 'Amazon/Walmart 交易账单',
+    matchKeys: 'order_id + sku + event_type',
+    toleranceAmount: '±$0.50',
+    toleranceNote: '平台税费与尾数舍入',
+    crossDayWindowDays: 7,
+    crossDayWindowLabel: '7 天',
+    autoPolicy: '容差内自动核销',
+    autoPolicyDetail: '超容差自动标记为金额差异单并推送运营复核',
+    enabled: true,
+    updatedAt: '2026-02-25 10:20',
+  },
+  {
+    id: 'recon-settlement-cash',
+    name: '平台结算与资金对账 (3P/DTC)',
+    scenarioTag: '3P / DTC',
+    category: '结算与资金',
+    leftSource: '平台结算净额',
+    rightSource: '银行/Stripe/PingPong 流水',
+    matchKeys: 'settlement_id + payout_date',
+    toleranceAmount: '±$2.00',
+    toleranceNote: '汇率尾差',
+    crossDayWindowDays: 5,
+    crossDayWindowLabel: '5 天',
+    autoPolicy: '汇率尾差自动入汇兑损益',
+    autoPolicyDetail: '示例：SHP-202602-4410 -$1.28 自动结转汇兑损益科目',
+    enabled: true,
+    updatedAt: '2026-02-26 16:45',
+  },
+  {
+    id: 'recon-dsv-ar',
+    name: '商超应收对账 (DSV)',
+    scenarioTag: 'DSV',
+    category: '商超应收',
+    leftSource: 'PO/发货应收',
+    rightSource: 'Wayfair/Home Depot 付款与索赔单',
+    matchKeys: 'po_number + asin/part_no',
+    toleranceAmount: '$0.00',
+    toleranceNote: '严格核对',
+    crossDayWindowDays: 15,
+    crossDayWindowLabel: '15 天',
+    autoPolicy: '破损索赔自动转异常单',
+    autoPolicyDetail: '示例：WFR-202602-3319 破损扣款自动生成待处理异常单',
+    enabled: true,
+    updatedAt: '2026-02-27 09:15',
+  },
+  {
+    id: 'recon-di-ar',
+    name: '商超直采应收对账 (DI)',
+    scenarioTag: 'DI',
+    category: '商超应收',
+    leftSource: 'FOB 提单 Invoice',
+    rightSource: 'Walmart DI/Office Depot 汇款单',
+    matchKeys: 'invoice_no + container_no',
+    toleranceAmount: '$0.00',
+    toleranceNote: '整柜发票严格核对',
+    crossDayWindowDays: 60,
+    crossDayWindowLabel: '60 天 (Net 60)',
+    autoPolicy: '超期自动预警',
+    autoPolicyDetail: '超过 Net 60 账期未回款自动触发应收账龄预警通知',
+    enabled: true,
+    updatedAt: '2026-02-20 14:30',
+  },
+  {
+    id: 'recon-wms-storage',
+    name: '海外仓作业与仓储费对账',
+    scenarioTag: 'WMS',
+    category: '仓储与物流',
+    leftSource: 'WMS 出入库与库龄快照',
+    rightSource: '美西/美东海外仓账单',
+    matchKeys: 'warehouse_code + sku + billing_month',
+    toleranceAmount: '±1% 或 $5.00',
+    toleranceNote: '按较高值取阈值',
+    crossDayWindowDays: 3,
+    crossDayWindowLabel: '3 天',
+    autoPolicy: '超阈值拦截入账',
+    autoPolicyDetail: '账单与库龄快照偏差超阈值时自动拦截入账并通知物流对账',
+    enabled: true,
+    updatedAt: '2026-02-24 18:05',
+  },
+  {
+    id: 'recon-logistics-ads',
+    name: '尾程物流与广告费对账',
+    scenarioTag: '物流 / 广告',
+    category: '仓储与物流',
+    leftSource: '预估尾程/广告消耗明细',
+    rightSource: 'FedEx/UPS/Amazon Ads 结算单',
+    matchKeys: 'tracking_no / campaign_id',
+    toleranceAmount: '±$1.00',
+    toleranceNote: '燃油附加费与归因回刷',
+    crossDayWindowDays: 7,
+    crossDayWindowLabel: '7 天',
+    autoPolicy: '差额分摊至 SKU',
+    autoPolicyDetail: '实际账单与预估差额按出库件数或广告归因占比自动分摊至 SKU',
+    enabled: true,
+    updatedAt: '2026-02-28 11:10',
+  },
+]
+
+export const INITIAL_ECOMMERCE_CONNECTORS: EcommercePlatformConnector[] = [
+  {
+    id: 'ecom-amz',
+    name: 'Amazon US/EU 3P',
+    sites: 'US / DE / UK / FR',
+    settlementMode: '3P',
+    authMethod: 'SP-API',
+    sellerOrVendorId: 'A2BESTIER9X01',
+    settlementCycle: '每 14 天结算',
+    excludeSalesTax: true,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 14:00',
+  },
+  {
+    id: 'ecom-wfr',
+    name: 'Wayfair US DSV',
+    sites: 'US',
+    settlementMode: 'DSV',
+    authMethod: 'EDI SFTP',
+    sellerOrVendorId: 'VND-WFR-88412',
+    settlementCycle: 'Net 30',
+    excludeSalesTax: true,
+    enabled: true,
+    status: 'warning',
+    statusNote: 'CSV 新增字段 damage_allowance_usd 触发解析告警',
+    lastSyncAt: '2026-02-28 02:04',
+  },
+  {
+    id: 'ecom-wmt',
+    name: 'Walmart DI/3P',
+    sites: 'US',
+    settlementMode: 'DI / 3P',
+    authMethod: 'REST API / SFTP',
+    sellerOrVendorId: 'WMT-SUP-40921',
+    settlementCycle: 'DI Net 60 / 3P 14天',
+    excludeSalesTax: true,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 12:00',
+  },
+  {
+    id: 'ecom-shopify',
+    name: 'Shopify DTC',
+    sites: 'US / CA',
+    settlementMode: 'DTC',
+    authMethod: 'OAuth',
+    sellerOrVendorId: 'bestier-us.myshopify.com',
+    settlementCycle: 'T+2 自动打款',
+    excludeSalesTax: true,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 14:00',
+  },
+]
+
+export const INITIAL_PAYMENT_BANK_CONNECTORS: PaymentBankConnector[] = [
+  {
+    id: 'pay-stripe',
+    institution: 'Stripe',
+    accountName: 'Stripe USD',
+    accountSuffix: '4410',
+    currency: 'USD',
+    syncMethod: 'API',
+    syncFrequency: '每 2 小时',
+    glAccount: '1012-02 其他货币资金-Stripe美元户',
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 14:00',
+  },
+  {
+    id: 'pay-pingpong',
+    institution: 'PingPong',
+    accountName: 'PingPong 欧元/美元户',
+    accountSuffix: '8821',
+    currency: 'EUR / USD',
+    syncMethod: 'SFTP',
+    syncFrequency: '每日 06:00',
+    glAccount: '1012-01 其他货币资金-PingPong归集户',
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 06:02',
+  },
+  {
+    id: 'pay-hsbc',
+    institution: 'HSBC',
+    accountName: 'HSBC 美国对公户',
+    accountSuffix: '3094',
+    currency: 'USD',
+    syncMethod: '银企直连',
+    syncFrequency: '每日 08:00',
+    glAccount: '1002-01 银行存款-美元户',
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 08:01',
+  },
+]
+
+export const INITIAL_ERP_MID_CONNECTORS: ErpMidPlatformConnector[] = [
+  {
+    id: 'erp-kingdee',
+    name: '金蝶云星空财务总账',
+    direction: '下游凭证推送',
+    connectionMethod: 'OpenAPI',
+    ledgerOrEntityCode: 'ACCT-CN-001 (深圳创昕主账套)',
+    endpoint: 'https://api.kingdee.com/k3cloud/v2/gl_voucher',
+    voucherPushEnabled: true,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 13:45',
+  },
+  {
+    id: 'erp-netsuite',
+    name: 'NetSuite 海外主体',
+    direction: '下游凭证推送',
+    connectionMethod: 'OpenAPI',
+    ledgerOrEntityCode: 'SUB-US-02 (Bestier US Inc.)',
+    endpoint: 'https://6421901.suitetalk.api.netsuite.com/services/rest',
+    voucherPushEnabled: true,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 13:30',
+  },
+  {
+    id: 'erp-oms-wms',
+    name: '自研 OMS/WMS 中台',
+    direction: '上游只读同步',
+    connectionMethod: 'PG Read-only',
+    ledgerOrEntityCode: 'MID-PROD-RO (全渠道单据与库龄)',
+    endpoint: 'postgresql://ro_fin@10.24.8.15:5432/bestier_mid',
+    voucherPushEnabled: false,
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 14:00',
+  },
+]
+
+export const INITIAL_AD_PLATFORM_CONNECTORS: AdPlatformConnector[] = [
+  {
+    id: 'ad-amz',
+    platform: 'Amazon Ads NA/EU',
+    profileId: 'PROF-AMZ-39201844',
+    attributionWindow: '14天',
+    brandAllocationBasis: '按同店铺净销售额占比（剔除价外税）',
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 12:00',
+  },
+  {
+    id: 'ad-google',
+    platform: 'Google Ads DTC',
+    profileId: 'GA-819-402-7731',
+    attributionWindow: '7天',
+    brandAllocationBasis: '按独立站着陆页 SKU 成交额占比',
+    enabled: true,
+    status: 'healthy',
+    lastSyncAt: '2026-02-28 12:00',
   },
 ]

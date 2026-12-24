@@ -1,9 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   ArrowRightLeft,
   Coins,
   Globe,
   History,
+  MoreHorizontal,
   Pencil,
   SlidersHorizontal,
 } from 'lucide-react'
@@ -18,13 +19,11 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -38,6 +37,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -235,15 +235,28 @@ export function FxAllocationTab({
                       </div>
                     </TableCell>
                     <TableCell className='text-right'>
-                      <Button
-                        size='sm'
-                        variant='ghost'
-                        className='h-8 gap-1 text-xs'
-                        onClick={() => handleOpenEditRate(rate)}
-                      >
-                        <Pencil className='h-3.5 w-3.5' />
-                        维护
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            className='h-8 w-8'
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label='操作'
+                          >
+                            <MoreHorizontal className='h-4 w-4' />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align='end' className='w-44'>
+                          <DropdownMenuItem
+                            onClick={() => handleOpenEditRate(rate)}
+                          >
+                            <Pencil className='mr-2 h-4 w-4' />
+                            维护汇率参数
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -332,8 +345,11 @@ export function FxAllocationTab({
 
       {/* Rule Version History Sheet */}
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent className='flex flex-col sm:max-w-lg'>
-          <SheetHeader>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <History className='h-4 w-4 text-primary' />
               规则版本变更历史
@@ -342,144 +358,166 @@ export function FxAllocationTab({
               共 {ruleVersions.length} 个版本留痕，支持按历史账期回溯重算利润与费用分摊
             </SheetDescription>
           </SheetHeader>
-          <div className='flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-2'>
-            {ruleVersions.map((ver) => (
-              <div
-                key={ver.version}
-                className='flex flex-col gap-2 rounded-lg border bg-card p-3.5 text-xs'
-              >
-                <div className='flex items-center justify-between gap-2'>
-                  <div className='flex items-center gap-2'>
-                    <span className='font-mono text-sm font-semibold'>
-                      {ver.version}
-                    </span>
-                    <Badge
-                      variant={ver.isCurrent ? 'default' : 'outline'}
-                      className='text-[10px]'
-                    >
-                      生效账期 {ver.effectiveFrom} ~ {ver.effectiveTo}
-                    </Badge>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='flex flex-col gap-3'>
+              {ruleVersions.map((ver) => (
+                <div
+                  key={ver.version}
+                  className='flex flex-col gap-2 rounded-lg border bg-card p-3.5 text-xs'
+                >
+                  <div className='flex items-center justify-between gap-2'>
+                    <div className='flex items-center gap-2'>
+                      <span className='font-mono text-sm font-semibold'>
+                        {ver.version}
+                      </span>
+                      <Badge
+                        variant={ver.isCurrent ? 'default' : 'outline'}
+                        className='text-[10px]'
+                      >
+                        生效账期 {ver.effectiveFrom} ~ {ver.effectiveTo}
+                      </Badge>
+                    </div>
+                    {ver.isCurrent && (
+                      <Badge
+                        variant='outline'
+                        className='border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300'
+                      >
+                        当前生效
+                      </Badge>
+                    )}
                   </div>
-                  {ver.isCurrent && (
-                    <Badge
-                      variant='outline'
-                      className='border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300'
-                    >
-                      当前生效
-                    </Badge>
-                  )}
+                  <p className='leading-relaxed text-muted-foreground'>
+                    {ver.summary}
+                  </p>
+                  <div className='flex items-center justify-between border-t pt-2 text-[11px] text-muted-foreground tabular-nums'>
+                    <span>操作人：{ver.operator}</span>
+                    <span>{ver.updatedAt}</span>
+                  </div>
                 </div>
-                <p className='leading-relaxed text-muted-foreground'>
-                  {ver.summary}
-                </p>
-                <div className='flex items-center justify-between border-t pt-2 text-[11px] text-muted-foreground tabular-nums'>
-                  <span>操作人：{ver.operator}</span>
-                  <span>{ver.updatedAt}</span>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </SheetContent>
       </Sheet>
 
-      {/* Edit Exchange Rate Dialog */}
-      <Dialog
+      {/* Edit Exchange Rate Sheet */}
+      <Sheet
         open={Boolean(editingRate)}
         onOpenChange={(open) => {
           if (!open) setEditingRate(null)
         }}
       >
-        <DialogContent className='sm:max-w-md'>
-          <DialogHeader>
-            <DialogTitle>维护汇率参数</DialogTitle>
-            <DialogDescription>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
+            <SheetTitle className='flex items-center gap-2'>
+              <Coins className='h-4 w-4 text-primary' />
+              维护汇率参数
+            </SheetTitle>
+            <SheetDescription>
               {editingRate?.currency}（{editingRate?.currencyName}）·{' '}
               {editingRate?.rateType}
-            </DialogDescription>
-          </DialogHeader>
-          <div className='grid grid-cols-2 gap-4 py-2'>
-            <div className='space-y-2'>
-              <Label htmlFor='fx-rmb'>兑 RMB 汇率</Label>
-              <Input
-                id='fx-rmb'
-                type='number'
-                step='0.0001'
-                value={formRateRmb}
-                onChange={(e) => setFormRateRmb(e.target.value)}
-                className='font-mono tabular-nums'
-              />
-            </div>
-            <div className='space-y-2'>
-              <Label htmlFor='fx-usd'>兑 USD 汇率</Label>
-              <Input
-                id='fx-usd'
-                type='number'
-                step='0.0001'
-                value={formRateUsd}
-                onChange={(e) => setFormRateUsd(e.target.value)}
-                className='font-mono tabular-nums'
-              />
+            </SheetDescription>
+          </SheetHeader>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+              <div className='space-y-2'>
+                <Label htmlFor='fx-rmb'>兑 RMB 汇率</Label>
+                <Input
+                  id='fx-rmb'
+                  type='number'
+                  step='0.0001'
+                  value={formRateRmb}
+                  onChange={(e) => setFormRateRmb(e.target.value)}
+                  className='font-mono tabular-nums'
+                />
+              </div>
+              <div className='space-y-2'>
+                <Label htmlFor='fx-usd'>兑 USD 汇率</Label>
+                <Input
+                  id='fx-usd'
+                  type='number'
+                  step='0.0001'
+                  value={formRateUsd}
+                  onChange={(e) => setFormRateUsd(e.target.value)}
+                  className='font-mono tabular-nums'
+                />
+              </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant='outline' onClick={() => setEditingRate(null)}>
-              取消
-            </Button>
-            <Button onClick={handleSaveRate}>保存汇率</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <SheetFooter className='border-t px-6 py-4'>
+            <div className='flex w-full items-center justify-end gap-2'>
+              <Button variant='outline' onClick={() => setEditingRate(null)}>
+                取消
+              </Button>
+              <Button onClick={handleSaveRate}>保存汇率</Button>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Allocation Rule Dialog */}
-      <Dialog
+      {/* Edit Allocation Rule Sheet */}
+      <Sheet
         open={Boolean(editingRule)}
         onOpenChange={(open) => {
           if (!open) setEditingRule(null)
         }}
       >
-        <DialogContent className='sm:max-w-lg'>
-          <DialogHeader>
-            <DialogTitle>调整分摊规则并生成新版本</DialogTitle>
-            <DialogDescription>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
+            <SheetTitle className='flex items-center gap-2'>
+              <SlidersHorizontal className='h-4 w-4 text-primary' />
+              调整分摊规则并生成新版本
+            </SheetTitle>
+            <SheetDescription>
               当前生效版本 {currentVersion.version} · 修改「{editingRule?.name}
               」后将自动留痕新版本号
-            </DialogDescription>
-          </DialogHeader>
-          <div className='flex flex-col gap-4 py-2'>
-            <div className='space-y-2'>
-              <Label htmlFor='rule-basis'>分摊基准 / 口径</Label>
-              <Input
-                id='rule-basis'
-                value={formBasis}
-                onChange={(e) => setFormBasis(e.target.value)}
-              />
-            </div>
-            <div className='space-y-2'>
-              <Label htmlFor='rule-formula'>计算口径说明</Label>
-              <Textarea
-                id='rule-formula'
-                rows={3}
-                value={formFormula}
-                onChange={(e) => setFormFormula(e.target.value)}
-              />
-            </div>
-            <div className='space-y-2'>
-              <Label htmlFor='rule-note'>版本变更摘要</Label>
-              <Input
-                id='rule-note'
-                value={formChangeNote}
-                onChange={(e) => setFormChangeNote(e.target.value)}
-              />
+            </SheetDescription>
+          </SheetHeader>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='flex flex-col gap-4'>
+              <div className='space-y-2'>
+                <Label htmlFor='rule-basis'>分摊基准 / 口径</Label>
+                <Input
+                  id='rule-basis'
+                  value={formBasis}
+                  onChange={(e) => setFormBasis(e.target.value)}
+                />
+              </div>
+              <div className='space-y-2'>
+                <Label htmlFor='rule-formula'>计算口径说明</Label>
+                <Textarea
+                  id='rule-formula'
+                  rows={3}
+                  value={formFormula}
+                  onChange={(e) => setFormFormula(e.target.value)}
+                />
+              </div>
+              <div className='space-y-2'>
+                <Label htmlFor='rule-note'>版本变更摘要</Label>
+                <Input
+                  id='rule-note'
+                  value={formChangeNote}
+                  onChange={(e) => setFormChangeNote(e.target.value)}
+                />
+              </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant='outline' onClick={() => setEditingRule(null)}>
-              取消
-            </Button>
-            <Button onClick={handleSaveRule}>保存并发布新版本</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <SheetFooter className='border-t px-6 py-4'>
+            <div className='flex w-full items-center justify-end gap-2'>
+              <Button variant='outline' onClick={() => setEditingRule(null)}>
+                取消
+              </Button>
+              <Button onClick={handleSaveRule}>保存并发布新版本</Button>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

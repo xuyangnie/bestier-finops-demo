@@ -16,6 +16,7 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Store,
   TrendingUp,
   Wallet,
 } from 'lucide-react'
@@ -50,6 +51,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConfigDrawer } from '@/components/config-drawer'
@@ -59,6 +67,7 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import {
+  CHANNEL_DEFINITIONS,
   DATE_RANGE_PRESETS,
   FX_DISPLAY_NOTE,
   FX_RATE_USD_TO_RMB,
@@ -69,10 +78,15 @@ import {
   buildWaterfallSteps,
   calcDaysInclusive,
   calcMoMPercent,
+  computeChannelMetrics,
   computeModeMetrics,
   formatConvertedMoney,
   formatDateYMD,
   formatMoney,
+  getChannelDefinition,
+  getChannelsByMode,
+  getPrevTotalsForFilter,
+  type ChannelFilterId,
   type ChannelMode,
   type ConcreteMode,
   type Currency,
@@ -81,6 +95,7 @@ import {
 } from './data/overview-data'
 
 interface ModeChartRow {
+  key: string
   mode: ConcreteMode
   label: string
   channels: string
@@ -366,9 +381,33 @@ export function Dashboard() {
   )
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [mode, setMode] = useState<ChannelMode>('ALL')
+  const [channelId, setChannelId] = useState<ChannelFilterId>('ALL')
+  const [compareBy, setCompareBy] = useState<'mode' | 'channel'>('mode')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [widgets, setWidgets] =
     useState<DashboardWidgetsConfig>(DEFAULT_WIDGETS)
+
+  const availableChannels = useMemo(() => getChannelsByMode(mode), [mode])
+  const selectedChannel = useMemo(
+    () => getChannelDefinition(channelId),
+    [channelId]
+  )
+
+  const handleModeChange = (nextMode: ChannelMode) => {
+    setMode(nextMode)
+    if (channelId !== 'ALL' && nextMode !== 'ALL') {
+      const def = getChannelDefinition(channelId)
+      if (!def || def.mode !== nextMode) {
+        setChannelId('ALL')
+      }
+    }
+  }
+
+  const activeScopeLabel = selectedChannel
+    ? selectedChannel.name
+    : mode === 'ALL'
+      ? '全渠道'
+      : `${mode} 模式`
 
   const effectiveFrom = dateRange.from ?? defaultPreset.from
   const effectiveTo = dateRange.to ?? dateRange.from ?? defaultPreset.to
@@ -376,8 +415,15 @@ export function Dashboard() {
   const fxRate = currency === 'RMB' ? FX_RATE_USD_TO_RMB : 1
 
   const rangeAnalytics = useMemo(
-    () => buildDateRangeAnalytics(effectiveFrom, effectiveTo, mode, fxRate),
-    [effectiveFrom, effectiveTo, mode, fxRate]
+    () =>
+      buildDateRangeAnalytics(
+        effectiveFrom,
+        effectiveTo,
+        mode,
+        fxRate,
+        channelId
+      ),
+    [effectiveFrom, effectiveTo, mode, fxRate, channelId]
   )
 
   const basePeriod = rangeAnalytics.basePeriod
@@ -394,8 +440,8 @@ export function Dashboard() {
   }
 
   const baseMetrics = useMemo(
-    () => aggregateMetrics(dataset, mode),
-    [dataset, mode]
+    () => aggregateMetrics(dataset, mode, channelId),
+    [dataset, mode, channelId]
   )
 
   const current = useMemo(() => {
@@ -429,7 +475,7 @@ export function Dashboard() {
     }
   }, [baseMetrics, rangeMultiplier])
 
-  const prev = dataset.prevTotals[mode]
+  const prev = getPrevTotalsForFilter(dataset, mode, channelId)
 
   const netSalesMoM = calcMoMPercent(baseMetrics.netSales, prev.netSales)
   const grossProfitMoM = calcMoMPercent(
@@ -451,6 +497,7 @@ export function Dashboard() {
       const raw = dataset.modes[mKey]
       const agg = computeModeMetrics(raw)
       return {
+        key: mKey,
         mode: mKey,
         label: raw.label,
         channels: raw.channels,
@@ -466,21 +513,56 @@ export function Dashboard() {
     })
   }, [dataset, fxRate, rangeMultiplier])
 
+  const channelComparisonData: ModeChartRow[] = useMemo(() => {
+    const list = mode === 'ALL' ? CHANNEL_DEFINITIONS : availableChannels
+    return list
+      .map((ch) => {
+        const agg = computeChannelMetrics(dataset, ch.id)
+        return {
+          key: ch.id,
+          mode: ch.mode,
+          label: ch.shortName,
+          channels: `${ch.name} · ${ch.settlementTerm}`,
+          highlight: ch.highlight,
+          netSales: Math.round(agg.netSales * rangeMultiplier * fxRate),
+          netProfit: Math.round(agg.netProfit * rangeMultiplier * fxRate),
+          grossMargin: agg.grossMargin,
+          netMargin: agg.netMargin,
+          commissionRatio:
+            agg.netSales > 0 ? (agg.commission / agg.netSales) * 100 : 0,
+          lastMileRatio:
+            agg.netSales > 0 ? (agg.lastMile / agg.netSales) * 100 : 0,
+          adsRatio: agg.netSales > 0 ? (agg.ads / agg.netSales) * 100 : 0,
+        }
+      })
+      .sort((a, b) => b.netSales - a.netSales)
+  }, [availableChannels, dataset, fxRate, mode, rangeMultiplier])
+
+  const activeComparisonData =
+    compareBy === 'mode' ? modeComparisonData : channelComparisonData
+
   const waterfallData = useMemo(
     () => buildWaterfallSteps(current, fxRate),
     [current, fxRate]
   )
 
   const diArShare = useMemo(() => {
-    if (mode !== 'ALL') return null
+    if (mode !== 'ALL' || channelId !== 'ALL') return null
     const diAr = dataset.modes.DI.ar
     return current.ar > 0 ? (diAr / current.ar) * 100 : 0
-  }, [dataset, mode, current.ar])
+  }, [dataset, mode, channelId, current.ar])
 
   const tacosPct =
     current.netSales > 0 ? (current.ads / current.netSales) * 100 : 0
+  const effectiveModeForRate = selectedChannel?.mode ?? mode
   const payoutRatePct =
-    mode === 'DI' ? 97.0 : mode === 'DTC' ? 92.1 : mode === 'DSV' ? 76.5 : 58.4
+    effectiveModeForRate === 'DI'
+      ? 97.0
+      : effectiveModeForRate === 'DTC'
+        ? 92.1
+        : effectiveModeForRate === 'DSV'
+          ? 76.5
+          : 58.4
 
   const isProvisional = dataset.releaseStatus === 'provisional'
 
@@ -499,7 +581,7 @@ export function Dashboard() {
   }
 
   const handleExportBrief = () => {
-    const channelLabel = mode === 'ALL' ? '全部模式' : mode
+    const channelLabel = activeScopeLabel
     if (isProvisional) {
       toast.warning(`已导出 ${rangeOption.shortLabel} 暂估经营简报（非正式）`, {
         description: `区间 ${rangeOption.label} · 渠道 ${channelLabel} · 展示币种 ${currency}（折算汇率 1 USD = ${FX_RATE_USD_TO_RMB.toFixed(2)} RMB）。注：2026-02 Wayfair DSV 同步阻断，暂沿用 02-23 快照。`,
@@ -821,7 +903,7 @@ export function Dashboard() {
               <Layers className='h-4 w-4 text-muted-foreground' />
               <Tabs
                 value={mode}
-                onValueChange={(v) => setMode(v as ChannelMode)}
+                onValueChange={(v) => handleModeChange(v as ChannelMode)}
               >
                 <TabsList className='h-8'>
                   <TabsTrigger value='ALL' className='px-2.5 text-xs'>
@@ -841,6 +923,30 @@ export function Dashboard() {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
+
+              <Select
+                value={channelId}
+                onValueChange={(v) => setChannelId(v as ChannelFilterId)}
+              >
+                <SelectTrigger
+                  size='sm'
+                  className='h-8 w-[176px] text-xs font-normal'
+                  aria-label='按渠道平台筛选'
+                >
+                  <Store className='me-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground' />
+                  <SelectValue placeholder='全部渠道' />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='ALL' className='text-xs'>
+                    {mode === 'ALL' ? '全部渠道（8 个）' : `全部 ${mode} 渠道`}
+                  </SelectItem>
+                  {availableChannels.map((ch) => (
+                    <SelectItem key={ch.id} value={ch.id} className='text-xs'>
+                      {ch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -1036,7 +1142,9 @@ export function Dashboard() {
                 <span className='text-muted-foreground tabular-nums'>
                   {diArShare !== null
                     ? `含 DI Net 60 占 ${diArShare.toFixed(0)}%`
-                    : dataset.modes[mode as ConcreteMode].settlementTerm}
+                    : selectedChannel
+                      ? selectedChannel.settlementTerm
+                      : dataset.modes[mode as ConcreteMode].settlementTerm}
                 </span>
               </div>
             </CardContent>
@@ -1106,8 +1214,7 @@ export function Dashboard() {
                 <div>
                   <div className='flex items-center gap-1.5'>
                     <CardTitle className='text-base'>
-                      GMV、净销售额与净利润趋势（
-                      {mode === 'ALL' ? '全渠道' : `${mode} 模式`}）
+                      GMV、净销售额与净利润趋势（{activeScopeLabel}）
                     </CardTitle>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -1212,7 +1319,7 @@ export function Dashboard() {
         {/* 核心双图表区：四大模式对比柱状图 + 利润结构瀑布图 */}
         {(widgets.charts.modeComparison || widgets.charts.waterfall) && (
         <div className='grid gap-4 lg:grid-cols-12'>
-          {/* 图表 1：四大模式营收与净利润对比柱状图 */}
+          {/* 图表 1：营收与净利润对比柱状图（支持切 按模式 / 按渠道） */}
           {widgets.charts.modeComparison && (
           <Card
             className={
@@ -1226,7 +1333,9 @@ export function Dashboard() {
                 <div>
                   <div className='flex items-center gap-1.5'>
                     <CardTitle className='text-base'>
-                      四大模式营收与净利润对比
+                      {compareBy === 'mode'
+                        ? '四大模式营收与净利润对比'
+                        : '各渠道平台营收与净利润对比'}
                     </CardTitle>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -1235,22 +1344,26 @@ export function Dashboard() {
                           variant='ghost'
                           size='icon'
                           className='h-6 w-6 text-muted-foreground hover:text-foreground'
-                          aria-label='查看四大模式口径说明'
+                          aria-label='查看口径说明'
                         >
                           <HelpCircle className='h-3.5 w-3.5' />
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent align='start' className='w-80 text-xs'>
                         <div className='font-semibold text-foreground'>
-                          四大渠道模式口径说明
+                          {compareBy === 'mode'
+                            ? '四大渠道模式口径说明'
+                            : '各渠道平台归属与净利特征'}
                         </div>
                         <Separator className='my-2' />
-                        <div className='space-y-2 leading-relaxed text-muted-foreground'>
-                          {modeComparisonData.map((item) => (
-                            <div key={item.mode}>
+                        <div className='max-h-64 space-y-2 overflow-y-auto leading-relaxed text-muted-foreground'>
+                          {activeComparisonData.map((item) => (
+                            <div key={item.key}>
                               <div className='flex items-center justify-between'>
                                 <span className='font-medium text-foreground'>
-                                  {item.mode} · {item.label}
+                                  {compareBy === 'mode'
+                                    ? `${item.mode} · ${item.label}`
+                                    : `${item.label} (${item.mode})`}
                                 </span>
                                 <span className='font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'>
                                   净利率 {item.netMargin.toFixed(1)}%
@@ -1267,20 +1380,33 @@ export function Dashboard() {
                     </Popover>
                   </div>
                   <CardDescription className='mt-0.5'>
-                    {rangeOption.shortLabel} · 3P / DSV / DI / DTC 净销售额与最终净利润横向对比
+                    {rangeOption.shortLabel} ·{' '}
+                    {compareBy === 'mode'
+                      ? '3P / DSV / DI / DTC 净销售额与最终净利润横向对比'
+                      : '按平台站点横向对比净销售额与最终净利润（单位：' + currency + '）'}
                     {isProvisional ? '（2026-02 DSV 暂沿用 02-23 快照）' : ''}
                   </CardDescription>
                 </div>
-                <Badge variant='outline' className='text-xs font-normal'>
-                  单位：{currency}
-                </Badge>
+                <Tabs
+                  value={compareBy}
+                  onValueChange={(v) => setCompareBy(v as 'mode' | 'channel')}
+                >
+                  <TabsList className='h-7'>
+                    <TabsTrigger value='mode' className='px-2 text-[11px]'>
+                      按模式
+                    </TabsTrigger>
+                    <TabsTrigger value='channel' className='px-2 text-[11px]'>
+                      按渠道
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
               </div>
             </CardHeader>
             <CardContent className='flex-1 pt-2'>
               <div className='h-[320px] w-full'>
                 <ResponsiveContainer width='100%' height='100%'>
                   <BarChart
-                    data={modeComparisonData}
+                    data={activeComparisonData}
                     margin={{ top: 12, right: 12, left: 4, bottom: 4 }}
                     barGap={6}
                   >
@@ -1290,10 +1416,14 @@ export function Dashboard() {
                       className='stroke-border/60'
                     />
                     <XAxis
-                      dataKey='mode'
+                      dataKey={compareBy === 'mode' ? 'mode' : 'label'}
                       tickLine={false}
                       axisLine={false}
-                      fontSize={12}
+                      fontSize={compareBy === 'mode' ? 12 : 11}
+                      interval={0}
+                      angle={compareBy === 'channel' && activeComparisonData.length > 5 ? -18 : 0}
+                      textAnchor={compareBy === 'channel' && activeComparisonData.length > 5 ? 'end' : 'middle'}
+                      height={compareBy === 'channel' && activeComparisonData.length > 5 ? 44 : 28}
                     />
                     <YAxis
                       tickLine={false}
@@ -1315,13 +1445,18 @@ export function Dashboard() {
                       dataKey='netSales'
                       name='净销售额'
                       radius={[4, 4, 0, 0]}
-                      maxBarSize={38}
+                      maxBarSize={compareBy === 'mode' ? 38 : 26}
                     >
-                      {modeComparisonData.map((entry) => {
-                        const active = mode === 'ALL' || mode === entry.mode
+                      {activeComparisonData.map((entry) => {
+                        const active =
+                          compareBy === 'mode'
+                            ? mode === 'ALL' || mode === entry.mode
+                            : channelId === 'ALL'
+                              ? mode === 'ALL' || mode === entry.mode
+                              : channelId === entry.key
                         return (
                           <Cell
-                            key={`sales-${entry.mode}`}
+                            key={`sales-${entry.key}`}
                             fill='#3b82f6'
                             fillOpacity={active ? 0.9 : 0.25}
                           />
@@ -1332,13 +1467,18 @@ export function Dashboard() {
                       dataKey='netProfit'
                       name='净利润'
                       radius={[4, 4, 0, 0]}
-                      maxBarSize={38}
+                      maxBarSize={compareBy === 'mode' ? 38 : 26}
                     >
-                      {modeComparisonData.map((entry) => {
-                        const active = mode === 'ALL' || mode === entry.mode
+                      {activeComparisonData.map((entry) => {
+                        const active =
+                          compareBy === 'mode'
+                            ? mode === 'ALL' || mode === entry.mode
+                            : channelId === 'ALL'
+                              ? mode === 'ALL' || mode === entry.mode
+                              : channelId === entry.key
                         return (
                           <Cell
-                            key={`profit-${entry.mode}`}
+                            key={`profit-${entry.key}`}
                             fill='#10b981'
                             fillOpacity={active ? 0.95 : 0.25}
                           />
@@ -1367,7 +1507,10 @@ export function Dashboard() {
                   <div className='flex items-center gap-1.5'>
                     <CardTitle className='text-base'>
                       利润结构瀑布拆解（
-                      {mode === 'ALL' ? '全渠道汇总' : `${mode} 模式`}）
+                      {activeScopeLabel === '全渠道'
+                        ? '全渠道汇总'
+                        : activeScopeLabel}
+                      ）
                     </CardTitle>
                     <Popover>
                       <PopoverTrigger asChild>

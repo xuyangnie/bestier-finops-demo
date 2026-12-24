@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   AlertTriangle,
   Box,
@@ -11,14 +11,6 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -28,6 +20,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import {
   Table,
   TableBody,
@@ -291,11 +291,17 @@ export function SkuBomTab({
         </Table>
       </div>
 
-      <Dialog open={bindDialogOpen} onOpenChange={setBindDialogOpen}>
-        <DialogContent className='sm:max-w-md'>
-          <DialogHeader>
-            <DialogTitle>快速绑定待映射新品 SKU</DialogTitle>
-            <DialogDescription>
+      <Sheet open={bindDialogOpen} onOpenChange={setBindDialogOpen}>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
+            <SheetTitle className='flex items-center gap-2'>
+              <Link2 className='h-4 w-4 text-primary' />
+              快速绑定待映射新品 SKU
+            </SheetTitle>
+            <SheetDescription>
               将外部编码{' '}
               <span className='font-mono font-semibold text-foreground'>
                 {pendingOrphan?.externalCode}
@@ -305,66 +311,70 @@ export function SkuBomTab({
                 {pendingOrphan?.relatedOrderNo}
               </span>
               ）映射至内部标准 SKU 与海外仓拆箱 BOM。
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
-          <div className='flex flex-col gap-4 py-2'>
-            <div className='space-y-2'>
-              <Label htmlFor='bind-internal-sku'>目标内部标准 SKU</Label>
-              <Select
-                value={selectedSku}
-                onValueChange={handleSelectCatalogSku}
-              >
-                <SelectTrigger id='bind-internal-sku'>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STANDARD_SKU_CATALOG.map((item) => (
-                    <SelectItem key={item.sku} value={item.sku}>
-                      {item.sku} · {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='flex flex-col gap-4'>
+              <div className='space-y-2'>
+                <Label htmlFor='bind-internal-sku'>目标内部标准 SKU</Label>
+                <Select
+                  value={selectedSku}
+                  onValueChange={handleSelectCatalogSku}
+                >
+                  <SelectTrigger id='bind-internal-sku'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STANDARD_SKU_CATALOG.map((item) => (
+                      <SelectItem key={item.sku} value={item.sku}>
+                        {item.sku} · {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className='space-y-2'>
-              <Label htmlFor='bind-box-codes'>
-                海外仓拆箱子箱编码（多个子箱用逗号分隔）
-              </Label>
-              <Input
-                id='bind-box-codes'
-                value={customBoxes}
-                onChange={(e) => setCustomBoxes(e.target.value)}
-                className='font-mono text-xs'
-              />
-            </div>
+              <div className='space-y-2'>
+                <Label htmlFor='bind-box-codes'>
+                  海外仓拆箱子箱编码（多个子箱用逗号分隔）
+                </Label>
+                <Input
+                  id='bind-box-codes'
+                  value={customBoxes}
+                  onChange={(e) => setCustomBoxes(e.target.value)}
+                  className='font-mono text-xs'
+                />
+              </div>
 
-            <div className='space-y-2'>
-              <Label htmlFor='bind-cbm'>单件体积（CBM）</Label>
-              <Input
-                id='bind-cbm'
-                type='number'
-                step='0.01'
-                min='0.01'
-                value={customCbm}
-                onChange={(e) => setCustomCbm(e.target.value)}
-                className='tabular-nums'
-              />
-              <p className='text-xs text-muted-foreground'>
-                用于头程海运与海外仓月租分摊权重计算。
-              </p>
+              <div className='space-y-2'>
+                <Label htmlFor='bind-cbm'>单件体积（CBM）</Label>
+                <Input
+                  id='bind-cbm'
+                  type='number'
+                  step='0.01'
+                  min='0.01'
+                  value={customCbm}
+                  onChange={(e) => setCustomCbm(e.target.value)}
+                  className='tabular-nums'
+                />
+                <p className='text-xs text-muted-foreground'>
+                  用于头程海运与海外仓月租分摊权重计算。
+                </p>
+              </div>
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant='outline' onClick={() => setBindDialogOpen(false)}>
-              取消
-            </Button>
-            <Button onClick={handleConfirmBind}>确认绑定并重算单据</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <SheetFooter className='border-t px-6 py-4'>
+            <div className='flex w-full items-center justify-end gap-2'>
+              <Button variant='outline' onClick={() => setBindDialogOpen(false)}>
+                取消
+              </Button>
+              <Button onClick={handleConfirmBind}>确认绑定并重算单据</Button>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

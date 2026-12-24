@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { HelpCircle, Layers, ShieldAlert } from 'lucide-react'
+import { HelpCircle, Layers, ShieldAlert, Store } from 'lucide-react'
 import {
   Bar,
   BarChart,
@@ -26,6 +26,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import {
   Table,
@@ -168,23 +175,49 @@ function SalesChartTooltip({ active, payload }: SalesChartTooltipProps) {
 
 function SalesAdsPage() {
   const [mode, setMode] = useState<SalesChannelMode>('ALL')
+  const [channelId, setChannelId] = useState<string>('ALL')
 
-  const filteredRows = useMemo(() => {
+  const availableChannels = useMemo(() => {
     if (mode === 'ALL') return CHANNEL_SALES_ADS_DATA
     return CHANNEL_SALES_ADS_DATA.filter((row) => row.mode === mode)
   }, [mode])
+
+  const handleModeChange = (nextMode: SalesChannelMode) => {
+    setMode(nextMode)
+    if (channelId !== 'ALL' && nextMode !== 'ALL') {
+      const target = CHANNEL_SALES_ADS_DATA.find((r) => r.id === channelId)
+      if (!target || target.mode !== nextMode) {
+        setChannelId('ALL')
+      }
+    }
+  }
+
+  const filteredRows = useMemo(() => {
+    if (channelId !== 'ALL') {
+      return CHANNEL_SALES_ADS_DATA.filter((row) => row.id === channelId)
+    }
+    return availableChannels
+  }, [availableChannels, channelId])
 
   const summary = useMemo(
     () => aggregateSalesAds(filteredRows),
     [filteredRows]
   )
 
-  const amazonRow = CHANNEL_SALES_ADS_DATA[0]
+  const amazonRow =
+    CHANNEL_SALES_ADS_DATA.find((r) => r.id === 'amazon-us-3p') ??
+    CHANNEL_SALES_ADS_DATA[0]
   const amazonMetrics = useMemo(() => calcRowMetrics(amazonRow), [amazonRow])
-  const shopifyRow = CHANNEL_SALES_ADS_DATA[3]
+  const shopifyRow =
+    CHANNEL_SALES_ADS_DATA.find((r) => r.id === 'shopify-dtc') ??
+    CHANNEL_SALES_ADS_DATA[CHANNEL_SALES_ADS_DATA.length - 1]
 
-  const isDiOnly = mode === 'DI'
-  const showAmazonFocusInAcos = mode === 'ALL'
+  const isDiOnly =
+    mode === 'DI' ||
+    (channelId !== 'ALL' &&
+      filteredRows.length > 0 &&
+      filteredRows.every((r) => !r.hasPlatformAds))
+  const showAmazonFocusInAcos = mode === 'ALL' && channelId === 'ALL'
 
   const displayAcos = showAmazonFocusInAcos
     ? amazonMetrics.acosPct
@@ -224,11 +257,11 @@ function SalesAdsPage() {
             </p>
           </div>
 
-          <div className='flex items-center gap-2 self-start lg:self-auto'>
+          <div className='flex flex-wrap items-center gap-2 self-start lg:self-auto'>
             <Layers className='h-4 w-4 text-muted-foreground' />
             <Tabs
               value={mode}
-              onValueChange={(v) => setMode(v as SalesChannelMode)}
+              onValueChange={(v) => handleModeChange(v as SalesChannelMode)}
             >
               <TabsList className='h-8'>
                 <TabsTrigger value='ALL' className='px-2.5 text-xs'>
@@ -248,6 +281,27 @@ function SalesAdsPage() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+
+            <Select value={channelId} onValueChange={setChannelId}>
+              <SelectTrigger
+                size='sm'
+                className='h-8 w-[176px] text-xs font-normal'
+                aria-label='按渠道平台筛选'
+              >
+                <Store className='me-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground' />
+                <SelectValue placeholder='全部渠道' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='ALL' className='text-xs'>
+                  {mode === 'ALL' ? '全部渠道（8 个）' : `全部 ${mode} 渠道`}
+                </SelectItem>
+                {availableChannels.map((row) => (
+                  <SelectItem key={row.id} value={row.id} className='text-xs'>
+                    {row.channelName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -381,7 +435,7 @@ function SalesAdsPage() {
                   <div className='mt-2 flex items-center justify-between gap-2 text-xs tabular-nums'>
                     <span className='text-muted-foreground'>
                       {showAmazonFocusInAcos
-                        ? 'Amazon 3P 广告 $68,000'
+                        ? '3P 合计广告 $68,000（AMZ US $46k）'
                         : `当前广告投入 ${formatUsd(summary.adSpend)}`}
                     </span>
                     <span className='text-muted-foreground'>

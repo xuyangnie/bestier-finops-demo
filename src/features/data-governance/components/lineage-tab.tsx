@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,7 +19,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -281,8 +280,11 @@ export function LineageTab() {
 
       {/* 表加工逻辑与单号详情：右侧 Sheet 抽屉 */}
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent className='flex w-full flex-col sm:max-w-xl'>
-          <SheetHeader className='space-y-2 pb-2'>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
             <div className='flex flex-wrap items-center gap-2'>
               <GitBranch className='h-4 w-4 text-primary' />
               <SheetTitle className='font-mono text-base'>
@@ -310,10 +312,8 @@ export function LineageTab() {
             </SheetDescription>
           </SheetHeader>
 
-          <Separator />
-
-          <ScrollArea className='flex-1 pr-3'>
-            <div className='space-y-4 py-2'>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
+            <div className='space-y-5'>
               {selectedTable.alertNote && (
                 <Alert className='border-rose-500/40 bg-rose-500/5 text-rose-700 dark:text-rose-300'>
                   <AlertTriangle className='h-4 w-4 text-rose-600 dark:text-rose-400' />
@@ -419,7 +419,7 @@ export function LineageTab() {
                 </div>
               </div>
             </div>
-          </ScrollArea>
+          </div>
         </SheetContent>
       </Sheet>
     </div>

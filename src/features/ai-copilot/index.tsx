@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react'
+﻿import { useRef, useState } from 'react'
 import { Database, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Sheet,
   SheetContent,
@@ -168,9 +167,9 @@ export function AiCopilotFeature() {
         <Sheet open={guardrailOpen} onOpenChange={setGuardrailOpen}>
           <SheetContent
             side='right'
-            className='flex w-full flex-col gap-0 p-0 sm:max-w-2xl'
+            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
           >
-            <SheetHeader className='border-b px-6 py-4'>
+            <SheetHeader className='border-b px-6 py-4 pe-12'>
               <SheetTitle className='flex items-center gap-2 text-base'>
                 <Database className='h-4 w-4 text-primary' />
                 受控数据集与安全护栏
@@ -180,15 +179,13 @@ export function AiCopilotFeature() {
               </SheetDescription>
             </SheetHeader>
 
-            <ScrollArea className='flex-1'>
-              <div className='p-6'>
-                <DatasetGuardrailPanel
-                  role={role}
-                  onRoleChange={setRole}
-                  onSelectViewPrompt={handleSelectViewPrompt}
-                />
-              </div>
-            </ScrollArea>
+            <div className='flex-1 overflow-y-auto px-6 py-5'>
+              <DatasetGuardrailPanel
+                role={role}
+                onRoleChange={setRole}
+                onSelectViewPrompt={handleSelectViewPrompt}
+              />
+            </div>
           </SheetContent>
         </Sheet>
       </Main>

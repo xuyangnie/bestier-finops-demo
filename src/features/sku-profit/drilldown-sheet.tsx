@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -17,7 +17,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -94,11 +93,11 @@ export function DrilldownSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side='right'
-        className='flex w-full flex-col gap-0 p-0 sm:max-w-2xl lg:max-w-3xl'
+        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
       >
         {/* 抽屉顶部标题区 */}
-        <SheetHeader className='border-b bg-muted/30 px-6 py-4'>
-          <div className='flex flex-wrap items-center gap-2 pr-8'>
+        <SheetHeader className='border-b px-6 py-4 pe-12'>
+          <div className='flex flex-wrap items-center gap-2'>
             <Badge
               variant='outline'
               className={CHANNEL_BADGE_STYLE[auditCase.channelMode]}
@@ -155,8 +154,8 @@ export function DrilldownSheet({
         </SheetHeader>
 
         {/* 中部可滚动正文 */}
-        <ScrollArea className='flex-1 px-6 py-5'>
-          <div className='space-y-5 pb-6'>
+        <div className='flex-1 overflow-y-auto px-6 py-5'>
+          <div className='space-y-5'>
             {/* 显眼提示卡片：防重复计数校验通过 */}
             <Alert className='border-emerald-500/40 bg-emerald-500/5'>
               <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
@@ -733,7 +732,7 @@ export function DrilldownSheet({
               </p>
             </div>
           </div>
-        </ScrollArea>
+        </div>
       </SheetContent>
     </Sheet>
   )

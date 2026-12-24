@@ -1,9 +1,14 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
+  FileCheck2,
   FileSpreadsheet,
+  History,
   Link2,
+  MessageSquareWarning,
+  MoreHorizontal,
   RefreshCw,
   Scale,
   Search as SearchIcon,
@@ -13,6 +18,13 @@ import {
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -46,16 +58,30 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import {
+  type ExceptionWorkflowStatus,
   INITIAL_EXCEPTIONS,
   type ReconciliationException,
+  type ReconciliationScenario,
   STANDARD_SKU_OPTIONS,
+  type VarianceNature,
 } from './data'
-import { formatUsd, getChannelBadgeClass } from './utils'
+import {
+  formatUsd,
+  getChannelBadgeClass,
+  getVarianceNatureBadgeClass,
+  getWorkflowStatusBadgeClass,
+} from './utils'
 
 export function ExceptionsPage() {
   const [exceptions, setExceptions] =
     useState<ReconciliationException[]>(INITIAL_EXCEPTIONS)
   const [excFilter, setExcFilter] = useState<'all' | 'pending' | 'resolved'>(
+    'all'
+  )
+  const [scenarioFilter, setScenarioFilter] = useState<
+    'all' | ReconciliationScenario
+  >('all')
+  const [natureFilter, setNatureFilter] = useState<'all' | VarianceNature>(
     'all'
   )
   const [excSearch, setExcSearch] = useState('')
@@ -85,18 +111,24 @@ export function ExceptionsPage() {
   const filteredExceptions = useMemo(() => {
     return exceptions.filter((item) => {
       if (excFilter !== 'all' && item.status !== excFilter) return false
+      if (scenarioFilter !== 'all' && item.scenario !== scenarioFilter)
+        return false
+      if (natureFilter !== 'all' && item.varianceNature !== natureFilter)
+        return false
       if (excSearch.trim()) {
         const q = excSearch.toLowerCase()
         return (
           item.orderNo.toLowerCase().includes(q) ||
           item.relatedDocNo.toLowerCase().includes(q) ||
           item.channelName.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
+          item.category.toLowerCase().includes(q) ||
+          item.scenario.toLowerCase().includes(q) ||
+          item.varianceNature.toLowerCase().includes(q)
         )
       }
       return true
     })
-  }, [exceptions, excFilter, excSearch])
+  }, [exceptions, excFilter, scenarioFilter, natureFilter, excSearch])
 
   const handleOpenException = (exc: ReconciliationException) => {
     setSelectedExcId(exc.id)
@@ -105,25 +137,50 @@ export function ExceptionsPage() {
     }
   }
 
-  const handleResolveException = (
+  const handleTransitionException = (
     exc: ReconciliationException,
-    note: string,
-    toastTitle: string,
-    toastDesc: string
+    params: {
+      nextStatus: 'pending' | 'resolved'
+      nextWorkflowStatus: ExceptionWorkflowStatus
+      actionLabel: string
+      referenceDoc: string
+      note: string
+      toastTitle: string
+      toastDesc: string
+    }
   ) => {
+    const timestamp = '2026-02-28 14:35'
     setExceptions((prev) =>
       prev.map((item) =>
         item.id === exc.id
           ? {
               ...item,
-              status: 'resolved',
-              resolvedNote: note,
-              resolvedAt: '2026-02-20 14:35 (刚刚)',
+              status: params.nextStatus,
+              workflowStatus: params.nextWorkflowStatus,
+              resolvedNote:
+                params.nextStatus === 'resolved'
+                  ? params.note
+                  : item.resolvedNote,
+              resolvedAt:
+                params.nextStatus === 'resolved'
+                  ? `${timestamp} (刚刚)`
+                  : item.resolvedAt,
+              auditLogs: [
+                ...item.auditLogs,
+                {
+                  id: `LOG-${Date.now()}`,
+                  timestamp,
+                  operator: '当前财务复核员',
+                  action: params.actionLabel,
+                  referenceDoc: params.referenceDoc,
+                  note: params.note,
+                },
+              ],
             }
           : item
       )
     )
-    toast.success(toastTitle, { description: toastDesc })
+    toast.success(params.toastTitle, { description: params.toastDesc })
   }
 
   return (
@@ -142,7 +199,7 @@ export function ExceptionsPage() {
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
             <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>对账差异</h1>
+              <h1 className='text-2xl font-bold tracking-tight'>差异处理中心</h1>
               <Badge variant='secondary'>账期 2026-02</Badge>
               <Badge
                 variant={pendingExcCount > 0 ? 'outline' : 'secondary'}
@@ -158,8 +215,8 @@ export function ExceptionsPage() {
               </Badge>
             </div>
             <p className='mt-1 text-sm text-muted-foreground'>
-              聚焦全渠道业财对账异常；点击任意差异单滑出右侧抽屉比对原始单据、查看
-              AI 归因并执行闭环处理。
+              按对账场景与财务差异性质（短款 / 长款 / 渠道单边 /
+              尾差）统一归口治理；点击任意差异单滑出右侧抽屉比对单据、执行闭环并留存审计轨迹。
             </p>
           </div>
           <Button
@@ -187,10 +244,7 @@ export function ExceptionsPage() {
             </span>
           </div>
 
-          <Separator
-            orientation='vertical'
-            className='hidden h-4 sm:block'
-          />
+          <Separator orientation='vertical' className='hidden h-4 sm:block' />
 
           <div className='flex items-center gap-1.5'>
             <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
@@ -200,10 +254,7 @@ export function ExceptionsPage() {
             </span>
           </div>
 
-          <Separator
-            orientation='vertical'
-            className='hidden h-4 sm:block'
-          />
+          <Separator orientation='vertical' className='hidden h-4 sm:block' />
 
           <div className='flex items-center gap-1.5'>
             <Link2
@@ -238,15 +289,54 @@ export function ExceptionsPage() {
         {/* Single-Focus Exceptions Table Section */}
         <div className='space-y-4'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
-            <div className='relative w-full sm:w-72'>
-              <SearchIcon className='pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground' />
-              <Input
-                placeholder='搜索单号 / 关联单据 / 渠道 / ASIN...'
-                value={excSearch}
-                onChange={(e) => setExcSearch(e.target.value)}
-                className='h-9 pl-8 text-sm'
-              />
+            <div className='flex flex-wrap items-center gap-2.5'>
+              <div className='relative w-full sm:w-64'>
+                <SearchIcon className='pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground' />
+                <Input
+                  placeholder='搜索单号 / 关联单据 / 渠道 / ASIN...'
+                  value={excSearch}
+                  onChange={(e) => setExcSearch(e.target.value)}
+                  className='h-9 pl-8 text-sm'
+                />
+              </div>
+
+              <Select
+                value={scenarioFilter}
+                onValueChange={(v) =>
+                  setScenarioFilter(v as 'all' | ReconciliationScenario)
+                }
+              >
+                <SelectTrigger className='h-9 w-[150px] text-xs'>
+                  <SelectValue placeholder='对账场景' />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='all'>全部对账场景</SelectItem>
+                  <SelectItem value='交易与退款'>交易与退款</SelectItem>
+                  <SelectItem value='商超应收'>商超应收</SelectItem>
+                  <SelectItem value='结算与资金'>结算与资金</SelectItem>
+                  <SelectItem value='海外仓与物流'>海外仓与物流</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={natureFilter}
+                onValueChange={(v) =>
+                  setNatureFilter(v as 'all' | VarianceNature)
+                }
+              >
+                <SelectTrigger className='h-9 w-[136px] text-xs'>
+                  <SelectValue placeholder='差异性质' />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='all'>全部差异性质</SelectItem>
+                  <SelectItem value='短款'>短款</SelectItem>
+                  <SelectItem value='长款'>长款</SelectItem>
+                  <SelectItem value='渠道单边'>渠道单边</SelectItem>
+                  <SelectItem value='尾差'>尾差</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
+
             <div className='flex items-center rounded-md border p-0.5'>
               {(
                 [
@@ -273,13 +363,13 @@ export function ExceptionsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>业务单号 / 关联单据</TableHead>
-                  <TableHead>渠道模式</TableHead>
-                  <TableHead>异常分类</TableHead>
+                  <TableHead>渠道与对账场景</TableHead>
+                  <TableHead>差异性质 / 分类</TableHead>
                   <TableHead className='text-right'>差异金额 (USD)</TableHead>
-                  <TableHead className='hidden md:table-cell'>
+                  <TableHead className='hidden xl:table-cell'>
                     差异说明
                   </TableHead>
-                  <TableHead>状态</TableHead>
+                  <TableHead>处理状态</TableHead>
                   <TableHead className='text-right'>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -308,11 +398,22 @@ export function ExceptionsPage() {
                           {exc.channelMode}
                         </Badge>
                       </div>
+                      <div className='mt-0.5 text-xs text-muted-foreground'>
+                        {exc.scenario}
+                      </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant='secondary' className='font-normal'>
-                        {exc.category}
-                      </Badge>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        <Badge
+                          variant='outline'
+                          className={`text-[11px] ${getVarianceNatureBadgeClass(exc.varianceNature)}`}
+                        >
+                          {exc.varianceNature}
+                        </Badge>
+                        <Badge variant='secondary' className='font-normal'>
+                          {exc.category}
+                        </Badge>
+                      </div>
                     </TableCell>
                     <TableCell className='text-right font-mono font-semibold tabular-nums'>
                       <span
@@ -327,39 +428,90 @@ export function ExceptionsPage() {
                         {formatUsd(exc.diffAmountUsd, true)}
                       </span>
                     </TableCell>
-                    <TableCell className='hidden max-w-xs truncate text-sm text-muted-foreground md:table-cell'>
+                    <TableCell className='hidden max-w-xs truncate text-sm text-muted-foreground xl:table-cell'>
                       {exc.summary}
                     </TableCell>
                     <TableCell>
-                      {exc.status === 'pending' ? (
-                        <Badge
-                          variant='outline'
-                          className='border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                        >
-                          待处理
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant='outline'
-                          className='border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        >
-                          已闭环
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className='text-right'>
-                      <Button
-                        size='sm'
-                        variant={
-                          exc.status === 'pending' ? 'default' : 'outline'
-                        }
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleOpenException(exc)
-                        }}
+                      <Badge
+                        variant='outline'
+                        className={getWorkflowStatusBadgeClass(
+                          exc.workflowStatus
+                        )}
                       >
-                        {exc.status === 'pending' ? '核查处理' : '查看详情'}
-                      </Button>
+                        {exc.workflowStatus}
+                      </Badge>
+                    </TableCell>
+                    <TableCell
+                      className='text-right'
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            className='h-8 w-8'
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label='操作'
+                          >
+                            <MoreHorizontal className='h-4 w-4' />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align='end' className='w-44'>
+                          <DropdownMenuItem
+                            onClick={() => handleOpenException(exc)}
+                          >
+                            查看对比与处理
+                          </DropdownMenuItem>
+                          {exc.status === 'pending' && (
+                            <>
+                              <DropdownMenuSeparator />
+                              {exc.actionType === 'sku_mapping' ? (
+                                <DropdownMenuItem
+                                  onClick={() => handleOpenException(exc)}
+                                >
+                                  补录 SKU 映射
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    handleTransitionException(exc, {
+                                      nextStatus: 'resolved',
+                                      nextWorkflowStatus: '已闭环',
+                                      actionLabel: '确认勾稽闭环',
+                                      referenceDoc: exc.relatedDocNo,
+                                      note:
+                                        exc.actionType === 'backfill'
+                                          ? '已确认勾稽 2026-02-04 已知部分退款 REF-202602-104（-$30.00，退货数 0），归入 2026-02 销售退回与折让且不重复生单'
+                                          : `财务已核验单据 ${exc.orderNo} 勾稽证据并完成业财闭环`,
+                                      toastTitle: '已确认勾稽闭环',
+                                      toastDesc: `单据 ${exc.orderNo} 已标记为已闭环，关联凭证已解锁。`,
+                                    })
+                                  }
+                                >
+                                  确认勾稽闭环
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  handleTransitionException(exc, {
+                                    nextStatus: 'pending',
+                                    nextWorkflowStatus: '跨日挂账 (7天)',
+                                    actionLabel: '跨日挂账 (7天)',
+                                    referenceDoc: `SUSP-${exc.orderNo}`,
+                                    note: '因跨期/清算在途时间差，暂挂其他应收/应付过渡科目 7 天，到期自动复核提醒',
+                                    toastTitle: '已转入跨日挂账 (7天)',
+                                    toastDesc: `单据 ${exc.orderNo} 已挂账跟踪，7 天后未自动平账将升级预警。`,
+                                  })
+                                }
+                              >
+                                跨日挂账 (7天)
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -386,10 +538,13 @@ export function ExceptionsPage() {
           if (!open) setSelectedExcId(null)
         }}
       >
-        <SheetContent className='flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl lg:max-w-3xl'>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
           {selectedExc && (
             <>
-              <SheetHeader className='border-b px-6 py-5'>
+              <SheetHeader className='border-b px-6 py-4 pe-12'>
                 <div className='flex flex-wrap items-center gap-2'>
                   <Badge
                     variant='outline'
@@ -397,33 +552,35 @@ export function ExceptionsPage() {
                   >
                     {selectedExc.channelName} · {selectedExc.channelMode}
                   </Badge>
-                  <Badge variant='secondary'>{selectedExc.category}</Badge>
-                  {selectedExc.status === 'pending' ? (
-                    <Badge
-                      variant='outline'
-                      className='border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                    >
-                      待处理
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant='outline'
-                      className='border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    >
-                      已闭环
-                    </Badge>
-                  )}
+                  <Badge variant='secondary'>{selectedExc.scenario}</Badge>
+                  <Badge
+                    variant='outline'
+                    className={getVarianceNatureBadgeClass(
+                      selectedExc.varianceNature
+                    )}
+                  >
+                    {selectedExc.varianceNature}
+                  </Badge>
+                  <Badge
+                    variant='outline'
+                    className={getWorkflowStatusBadgeClass(
+                      selectedExc.workflowStatus
+                    )}
+                  >
+                    {selectedExc.workflowStatus}
+                  </Badge>
                 </div>
                 <SheetTitle className='mt-2 font-mono text-lg'>
                   {selectedExc.orderNo}
                 </SheetTitle>
                 <SheetDescription>
                   关联单据：{selectedExc.relatedDocNo} · 账期{' '}
-                  {selectedExc.period}
+                  {selectedExc.period} · 分类：{selectedExc.category}
                 </SheetDescription>
               </SheetHeader>
 
-              <div className='flex flex-1 flex-col gap-6 px-6 py-5'>
+              <div className='flex-1 overflow-y-auto px-6 py-5'>
+                <div className='flex flex-col gap-6'>
                 {/* Section 1: Raw Document Comparison */}
                 <div className='space-y-2.5'>
                   <div className='flex items-center justify-between gap-2'>
@@ -439,7 +596,9 @@ export function ExceptionsPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className='min-w-[180px] text-xs'>核算项目</TableHead>
+                          <TableHead className='min-w-[180px] text-xs'>
+                            核算项目
+                          </TableHead>
                           <TableHead className='text-right text-xs'>
                             系统应收
                           </TableHead>
@@ -461,17 +620,17 @@ export function ExceptionsPage() {
                                 : ''
                             }
                           >
-                            <TableCell className='whitespace-normal text-xs leading-relaxed'>
+                            <TableCell className='text-xs leading-relaxed whitespace-normal'>
                               {line.label}
                             </TableCell>
-                            <TableCell className='whitespace-normal text-right font-mono text-xs tabular-nums'>
+                            <TableCell className='text-right font-mono text-xs tabular-nums whitespace-normal'>
                               {line.systemAmount}
                             </TableCell>
-                            <TableCell className='whitespace-normal text-right font-mono text-xs tabular-nums'>
+                            <TableCell className='text-right font-mono text-xs tabular-nums whitespace-normal'>
                               {line.platformAmount}
                             </TableCell>
                             <TableCell
-                              className={`whitespace-normal text-right font-mono text-xs tabular-nums ${
+                              className={`text-right font-mono text-xs tabular-nums whitespace-normal ${
                                 line.isHighlight
                                   ? 'font-semibold text-rose-600 dark:text-rose-400'
                                   : 'text-muted-foreground'
@@ -517,12 +676,12 @@ export function ExceptionsPage() {
                   </div>
                 </div>
 
-                {/* Section 3: Action Panel */}
+                {/* Section 3: Standard Financial Resolution Actions */}
                 {selectedExc.status === 'resolved' ? (
                   <div className='rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4'>
                     <div className='flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300'>
                       <CheckCircle2 className='h-4 w-4' />
-                      该异常已完成业财闭环
+                      该差异已完成业财闭环（{selectedExc.workflowStatus}）
                     </div>
                     <p className='mt-1.5 text-xs text-emerald-800/90 dark:text-emerald-200/90'>
                       处理结论：{selectedExc.resolvedNote}
@@ -535,10 +694,17 @@ export function ExceptionsPage() {
                   </div>
                 ) : (
                   <div className='space-y-3 rounded-lg border p-4'>
-                    <h4 className='text-sm font-semibold'>执行异常处理</h4>
+                    <div className='flex items-center justify-between gap-2'>
+                      <h4 className='text-sm font-semibold'>
+                        标准财务差异处置动作
+                      </h4>
+                      <span className='text-xs text-muted-foreground'>
+                        所有操作将自动写入下方审计留痕
+                      </span>
+                    </div>
 
                     {selectedExc.actionType === 'sku_mapping' && (
-                      <div className='space-y-2'>
+                      <div className='space-y-2 pb-1'>
                         <Label htmlFor='sku-map-select' className='text-xs'>
                           外部 ASIN{' '}
                           <span className='font-mono font-semibold'>
@@ -565,73 +731,144 @@ export function ExceptionsPage() {
                     )}
 
                     <div className='flex flex-wrap gap-2 pt-1'>
-                      {selectedExc.actionType === 'backfill' && (
+                      {selectedExc.actionType === 'sku_mapping' ? (
                         <Button
-                          className='w-full sm:w-auto'
                           onClick={() =>
-                            handleResolveException(
-                              selectedExc,
-                              '已确认勾稽 2026-02-04 已知部分退款 REF-202602-104（-$30.00，退货数 0），归入 2026-02 销售退回与折让且不重复生单，剩余未解释差异 $0.00',
-                              '已完成跨月部分退款勾稽闭环',
-                              `订单 ${selectedExc.orderNo} 预期净额 $225.00 与结算单一致，未重复生成第二笔退款。`
-                            )
-                          }
-                        >
-                          <RefreshCw className='mr-2 h-4 w-4' />
-                          确认跨月退款勾稽闭环（不重复生单）
-                        </Button>
-                      )}
-
-                      {selectedExc.actionType === 'claim_confirm' && (
-                        <>
-                          <Button
-                            onClick={() =>
-                              handleResolveException(
-                                selectedExc,
-                                '维持「待申诉争议款」暂挂其他应收款 $45.00，已转交客服向 Wayfair 发起破损索赔申诉',
-                                '已标记发起平台申诉（暂挂争议款）',
-                                `单据 ${selectedExc.orderNo} 预扣 $45.00 暂挂其他应收款跟踪，未确认计入损益。`
-                              )
-                            }
-                          >
-                            标记发起平台申诉（暂挂争议款）
-                          </Button>
-                          <Button
-                            variant='outline'
-                            onClick={() =>
-                              handleResolveException(
-                                selectedExc,
-                                '财务已核验破损凭证并最终确认承担索赔 -$45.00，由待申诉争议款转入「销售费用-售后破损索赔」',
-                                '已最终确认承担 DSV 破损索赔',
-                                `单据 ${selectedExc.orderNo} 已确认承担索赔并同步更新凭证 VCH-202602-002。`
-                              )
-                            }
-                          >
-                            <CheckCircle2 className='mr-2 h-4 w-4' />
-                            最终确认承担索赔（转入费用）
-                          </Button>
-                        </>
-                      )}
-
-                      {selectedExc.actionType === 'sku_mapping' && (
-                        <Button
-                          className='w-full sm:w-auto'
-                          onClick={() =>
-                            handleResolveException(
-                              selectedExc,
-                              `已补录映射 ${selectedExc.orphanAsin} → ${selectedSku}，完成 DWD→ADS 幂等重跑`,
-                              '已补录 SKU 映射并完成重跑',
-                              `孤儿 ASIN ${selectedExc.orphanAsin} 已关联至 ${selectedSku}，SKU 映射完整率恢复至 100.0%。`
-                            )
+                            handleTransitionException(selectedExc, {
+                              nextStatus: 'resolved',
+                              nextWorkflowStatus: '已闭环',
+                              actionLabel: `补录 SKU 映射并确认勾稽闭环 (${selectedExc.orphanAsin} → ${selectedSku})`,
+                              referenceDoc: `${selectedExc.orphanAsin} → ${selectedSku}`,
+                              note: `已补录映射 ${selectedExc.orphanAsin} → ${selectedSku}，完成 DWD→ADS 幂等重跑并解除质量闸门阻断`,
+                              toastTitle: '已补录 SKU 映射并完成闭环',
+                              toastDesc: `孤儿 ASIN ${selectedExc.orphanAsin} 已关联至 ${selectedSku}，SKU 映射完整率恢复至 100.0%。`,
+                            })
                           }
                         >
                           <Link2 className='mr-2 h-4 w-4' />
-                          补录 SKU 映射并重跑
+                          确认勾稽闭环（补录映射并重跑）
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={() =>
+                            handleTransitionException(selectedExc, {
+                              nextStatus: 'resolved',
+                              nextWorkflowStatus: '已闭环',
+                              actionLabel: '确认勾稽闭环',
+                              referenceDoc: selectedExc.relatedDocNo,
+                              note:
+                                selectedExc.actionType === 'backfill'
+                                  ? '已确认勾稽 2026-02-04 已知部分退款 REF-202602-104（-$30.00，退货数 0），归入 2026-02 销售退回与折让且不重复生单'
+                                  : `财务已核验单据 ${selectedExc.orderNo} 勾稽证据并完成业财闭环`,
+                              toastTitle: '已确认勾稽闭环',
+                              toastDesc: `单据 ${selectedExc.orderNo} 已标记为已闭环，关联凭证已解锁。`,
+                            })
+                          }
+                        >
+                          <CheckCircle2 className='mr-2 h-4 w-4' />
+                          确认勾稽闭环
                         </Button>
                       )}
+
+                      <Button
+                        variant='outline'
+                        onClick={() =>
+                          handleTransitionException(selectedExc, {
+                            nextStatus: 'pending',
+                            nextWorkflowStatus: '跨日挂账 (7天)',
+                            actionLabel: '跨日挂账 (7天)',
+                            referenceDoc: `SUSP-${selectedExc.orderNo}`,
+                            note: '因跨期/清算在途时间差，暂挂其他应收/应付过渡科目 7 天，到期自动复核提醒',
+                            toastTitle: '已转入跨日挂账 (7天)',
+                            toastDesc: `单据 ${selectedExc.orderNo} 已挂账跟踪，7 天后未自动平账将升级预警。`,
+                          })
+                        }
+                      >
+                        <Clock className='mr-2 h-4 w-4' />
+                        跨日挂账 (7天)
+                      </Button>
+
+                      <Button
+                        variant='outline'
+                        onClick={() =>
+                          handleTransitionException(selectedExc, {
+                            nextStatus: 'pending',
+                            nextWorkflowStatus: '外部申诉中',
+                            actionLabel: '发起外部申诉',
+                            referenceDoc: `CASE-${selectedExc.orderNo}`,
+                            note: `维持「待申诉争议款」暂挂其他应收款 ${formatUsd(Math.abs(selectedExc.diffAmountUsd))}，已转交渠道运营向平台发起争议申诉`,
+                            toastTitle: '已发起外部申诉（暂挂争议款）',
+                            toastDesc: `单据 ${selectedExc.orderNo} 已进入外部申诉跟踪流程，未计入当期损益。`,
+                          })
+                        }
+                      >
+                        <MessageSquareWarning className='mr-2 h-4 w-4' />
+                        发起外部申诉
+                      </Button>
+
+                      <Button
+                        variant='outline'
+                        onClick={() =>
+                          handleTransitionException(selectedExc, {
+                            nextStatus: 'pending',
+                            nextWorkflowStatus: '调账审批中',
+                            actionLabel: '调账核销 (提交审批)',
+                            referenceDoc: `ADJ-${selectedExc.orderNo}`,
+                            note: `已生成手工调账核销申请单（金额 ${formatUsd(selectedExc.diffAmountUsd, true)}），提交财务经理复核审批后过账`,
+                            toastTitle: '已提交调账核销审批',
+                            toastDesc: `单据 ${selectedExc.orderNo} 调账申请已送交财务主管审批。`,
+                          })
+                        }
+                      >
+                        <FileCheck2 className='mr-2 h-4 w-4' />
+                        调账核销 (提交审批)
+                      </Button>
                     </div>
                   </div>
                 )}
+
+                {/* Section 4: Audit Log Timeline */}
+                <div className='space-y-3'>
+                  <h4 className='flex items-center gap-1.5 text-sm font-semibold'>
+                    <History className='h-4 w-4 text-muted-foreground' />
+                    处理留痕 / 审计日志
+                  </h4>
+                  <div className='space-y-3 rounded-lg border bg-muted/20 p-4'>
+                    {selectedExc.auditLogs.map((log, index) => (
+                      <div key={log.id} className='flex gap-3'>
+                        <div className='flex flex-col items-center'>
+                          <div className='mt-1 h-2 w-2 rounded-full bg-primary' />
+                          {index < selectedExc.auditLogs.length - 1 && (
+                            <div className='mt-1 w-px flex-1 bg-border' />
+                          )}
+                        </div>
+                        <div className='flex-1 pb-2'>
+                          <div className='flex flex-wrap items-center justify-between gap-2'>
+                            <span className='text-xs font-semibold text-foreground'>
+                              {log.action}
+                            </span>
+                            <span className='font-mono text-[11px] text-muted-foreground tabular-nums'>
+                              {log.timestamp}
+                            </span>
+                          </div>
+                          <div className='mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+                            <span>操作人：{log.operator}</span>
+                            <span>·</span>
+                            <span className='font-mono'>
+                              凭证/单据：{log.referenceDoc}
+                            </span>
+                          </div>
+                          {log.note && (
+                            <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                              {log.note}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                </div>
               </div>
 
               <SheetFooter className='border-t px-6 py-4'>

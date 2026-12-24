@@ -119,7 +119,8 @@ export function buildDateRangeAnalytics(
   from: Date,
   to: Date,
   mode: ChannelMode,
-  fxRate: number
+  fxRate: number,
+  channelId: ChannelFilterId = 'ALL'
 ): {
   points: TrendPoint[]
   granularityLabel: '按天' | '按周' | '按月'
@@ -133,7 +134,7 @@ export function buildDateRangeAnalytics(
     to.getFullYear() === 2026 &&
     to.getMonth() === 0
   const basePeriod: PeriodKey = isJanOnly ? '2026-01' : '2026-02'
-  const base = aggregateMetrics(PERIOD_DATASETS[basePeriod], mode)
+  const base = aggregateMetrics(PERIOD_DATASETS[basePeriod], mode, channelId)
 
   // <= 14 天：精确按天展示
   if (days <= 14) {
@@ -208,8 +209,8 @@ export function buildDateRangeAnalytics(
   // > 45 天：按月展示
   const is3m = days <= 110
   const slice = is3m ? MONTHLY_WEIGHTS.slice(-3) : MONTHLY_WEIGHTS
-  const febBase = aggregateMetrics(PERIOD_DATASETS['2026-02'], mode)
-  const janBase = aggregateMetrics(PERIOD_DATASETS['2026-01'], mode)
+  const febBase = aggregateMetrics(PERIOD_DATASETS['2026-02'], mode, channelId)
+  const janBase = aggregateMetrics(PERIOD_DATASETS['2026-01'], mode, channelId)
   const rangeMultiplier = slice.reduce((s, m) => s + m.factor, 0)
 
   const points: TrendPoint[] = slice.map((m) => {
@@ -295,6 +296,125 @@ export function buildTrendSeries(
 export type ConcreteMode = '3P' | 'DSV' | 'DI' | 'DTC'
 export type ChannelMode = 'ALL' | ConcreteMode
 export type Currency = 'USD' | 'RMB'
+
+export type ChannelId =
+  | 'amazon-us-3p'
+  | 'amazon-eu-3p'
+  | 'walmart-us-3p'
+  | 'wayfair-us-dsv'
+  | 'homedepot-dsv'
+  | 'walmart-di'
+  | 'officedepot-di'
+  | 'shopify-dtc'
+
+export type ChannelFilterId = 'ALL' | ChannelId
+
+export interface ChannelDefinition {
+  id: ChannelId
+  name: string
+  shortName: string
+  platform: string
+  mode: ConcreteMode
+  /** 在所属结算模式内的份额（同模式下之和严格为 1.0） */
+  shareOfMode: number
+  highlight: string
+  settlementTerm: string
+}
+
+export const CHANNEL_DEFINITIONS: ChannelDefinition[] = [
+  {
+    id: 'amazon-us-3p',
+    name: 'Amazon US (3P)',
+    shortName: 'Amazon US',
+    platform: 'Amazon',
+    mode: '3P',
+    shareOfMode: 0.6765,
+    highlight: '北美主力零售渠道，体量最大，需紧盯 FBA/海外仓尾程与 PPC 广告费比',
+    settlementTerm: '14 天滚动结算',
+  },
+  {
+    id: 'amazon-eu-3p',
+    name: 'Amazon EU (3P)',
+    shortName: 'Amazon EU',
+    platform: 'Amazon',
+    mode: '3P',
+    shareOfMode: 0.2,
+    highlight: '欧区多站点（DE/UK/FR），涉 EUR/GBP 多币种及 VAT 价外税剔除',
+    settlementTerm: '14 天滚动结算',
+  },
+  {
+    id: 'walmart-us-3p',
+    name: 'Walmart US (3P)',
+    shortName: 'Walmart 3P',
+    platform: 'Walmart',
+    mode: '3P',
+    shareOfMode: 0.1235,
+    highlight: '沃尔玛线上第三方零售，佣金略低于 Amazon，增速快',
+    settlementTerm: '14 天滚动结算',
+  },
+  {
+    id: 'wayfair-us-dsv',
+    name: 'Wayfair US (DSV)',
+    shortName: 'Wayfair US',
+    platform: 'Wayfair',
+    mode: 'DSV',
+    shareOfMode: 0.7,
+    highlight: '家居垂类核心商超代发，需严控破损索赔（如 WFR-202602-3319）',
+    settlementTerm: 'Net 30 结算',
+  },
+  {
+    id: 'homedepot-dsv',
+    name: 'Home Depot (DSV)',
+    shortName: 'Home Depot',
+    platform: 'Home Depot',
+    mode: 'DSV',
+    shareOfMode: 0.3,
+    highlight: '线下商超线上代发渠道，客单价高、退货率相对稳定',
+    settlementTerm: 'Net 30 结算',
+  },
+  {
+    id: 'walmart-di',
+    name: 'Walmart DI Vendor (DI)',
+    shortName: 'Walmart DI',
+    platform: 'Walmart',
+    mode: 'DI',
+    shareOfMode: 0.75,
+    highlight: 'FOB 整柜直采主力客户，无尾程与广告，净利率最高但占 Net 60 应收',
+    settlementTerm: 'Net 60 账期',
+  },
+  {
+    id: 'officedepot-di',
+    name: 'Office Depot (DI)',
+    shortName: 'Office Depot',
+    platform: 'Office Depot',
+    mode: 'DI',
+    shareOfMode: 0.25,
+    highlight: '办公家居大客户直采，订单稳定、履约费用极轻',
+    settlementTerm: 'Net 60 账期',
+  },
+  {
+    id: 'shopify-dtc',
+    name: 'Shopify 独立站 (DTC)',
+    shortName: 'Shopify DTC',
+    platform: 'Shopify',
+    mode: 'DTC',
+    shareOfMode: 1.0,
+    highlight: '品牌官网直营，无平台高额佣金，核心看 Google Ads 净额 ROAS',
+    settlementTerm: 'T+3 网关回款',
+  },
+]
+
+export function getChannelDefinition(
+  channelId: ChannelFilterId
+): ChannelDefinition | undefined {
+  if (channelId === 'ALL') return undefined
+  return CHANNEL_DEFINITIONS.find((c) => c.id === channelId)
+}
+
+export function getChannelsByMode(mode: ChannelMode): ChannelDefinition[] {
+  if (mode === 'ALL') return CHANNEL_DEFINITIONS
+  return CHANNEL_DEFINITIONS.filter((c) => c.mode === mode)
+}
 
 export const FX_RATE_USD_TO_RMB = 7.2
 export const FX_DISPLAY_NOTE =
@@ -624,10 +744,61 @@ export function computeModeMetrics(m: ModeMetrics): AggregatedMetrics {
   }
 }
 
+export function computeChannelMetrics(
+  dataset: PeriodDataset,
+  channelId: ChannelId
+): AggregatedMetrics {
+  const def = CHANNEL_DEFINITIONS.find((c) => c.id === channelId)
+  if (!def) {
+    return aggregateMetrics(dataset, 'ALL')
+  }
+  const parent = dataset.modes[def.mode]
+  const r = def.shareOfMode
+  const scaled: ModeMetrics = {
+    ...parent,
+    gmv: Math.round(parent.gmv * r),
+    netSales: Math.round(parent.netSales * r),
+    excludedTax: Math.round(parent.excludedTax * r),
+    procurement: Math.round(parent.procurement * r),
+    firstLeg: Math.round(parent.firstLeg * r),
+    commission: Math.round(parent.commission * r),
+    lastMile: Math.round(parent.lastMile * r),
+    ads: Math.round(parent.ads * r),
+    afterSales: Math.round(parent.afterSales * r),
+    ar: Math.round(parent.ar * r),
+  }
+  return computeModeMetrics(scaled)
+}
+
+export function getPrevTotalsForFilter(
+  dataset: PeriodDataset,
+  mode: ChannelMode,
+  channelId: ChannelFilterId = 'ALL'
+): { netSales: number; grossProfit: number; netProfit: number; ar: number } {
+  if (channelId !== 'ALL') {
+    const def = getChannelDefinition(channelId)
+    if (def) {
+      const parentPrev = dataset.prevTotals[def.mode]
+      const r = def.shareOfMode
+      return {
+        netSales: Math.round(parentPrev.netSales * r),
+        grossProfit: Math.round(parentPrev.grossProfit * r),
+        netProfit: Math.round(parentPrev.netProfit * r),
+        ar: Math.round(parentPrev.ar * r),
+      }
+    }
+  }
+  return dataset.prevTotals[mode]
+}
+
 export function aggregateMetrics(
   dataset: PeriodDataset,
-  mode: ChannelMode
+  mode: ChannelMode,
+  channelId: ChannelFilterId = 'ALL'
 ): AggregatedMetrics {
+  if (channelId !== 'ALL') {
+    return computeChannelMetrics(dataset, channelId)
+  }
   if (mode !== 'ALL') {
     return computeModeMetrics(dataset.modes[mode])
   }

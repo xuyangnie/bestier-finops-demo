@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Bot,
   CheckCircle2,
   ClipboardCheck,
+  MoreHorizontal,
   Search as SearchIcon,
   ShieldAlert,
   Sparkles,
@@ -13,15 +14,22 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import {
   Table,
   TableBody,
@@ -389,43 +397,49 @@ export function VouchersPage() {
                           {statusMeta.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className='text-right'>
-                        <div className='flex items-center justify-end gap-1.5'>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setSelectedVoucherId(voucher.id)
-                              setAdjustNote(voucher.adjustReason ?? '')
-                            }}
-                          >
-                            查看分录
-                          </Button>
-                          {voucher.status !== 'posted' && (
+                      <TableCell
+                        className='text-right'
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
                             <Button
-                              size='sm'
-                              variant={
-                                voucher.hasUnresolvedException
-                                  ? 'secondary'
-                                  : 'default'
-                              }
-                              title={
-                                voucher.hasUnresolvedException
-                                  ? '存在未闭环关联差异，禁止过账'
-                                  : '审核过账'
-                              }
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handlePostVoucher(voucher)
+                              type='button'
+                              variant='ghost'
+                              size='icon'
+                              className='h-8 w-8'
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label='操作'
+                            >
+                              <MoreHorizontal className='h-4 w-4' />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end' className='w-44'>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedVoucherId(voucher.id)
+                                setAdjustNote(voucher.adjustReason ?? '')
                               }}
                             >
-                              {voucher.hasUnresolvedException
-                                ? '差异阻断'
-                                : '过账'}
-                            </Button>
-                          )}
-                        </div>
+                              预览分录明细
+                            </DropdownMenuItem>
+                            {voucher.status !== 'posted' && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  disabled={Boolean(
+                                    voucher.hasUnresolvedException
+                                  )}
+                                  onClick={() => handlePostVoucher(voucher)}
+                                >
+                                  {voucher.hasUnresolvedException
+                                    ? '单笔推送 ERP（差异阻断）'
+                                    : '单笔推送 ERP'}
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   )
@@ -446,17 +460,20 @@ export function VouchersPage() {
         </div>
       </Main>
 
-      {/* AI Voucher Entry Detail Dialog */}
-      <Dialog
+      {/* AI Voucher Entry Detail Sheet */}
+      <Sheet
         open={Boolean(selectedVoucher)}
         onOpenChange={(open) => {
           if (!open) setSelectedVoucherId(null)
         }}
       >
-        <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-3xl'>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
           {selectedVoucher && (
             <>
-              <DialogHeader>
+              <SheetHeader className='border-b px-6 py-4 pe-12'>
                 <div className='flex flex-wrap items-center gap-2'>
                   <Badge variant='outline' className='font-mono'>
                     {selectedVoucher.voucherNo}
@@ -487,17 +504,18 @@ export function VouchersPage() {
                     </Badge>
                   )}
                 </div>
-                <DialogTitle className='mt-1 text-lg'>
+                <SheetTitle className='mt-1 text-lg'>
                   会计凭证借贷分录明细
-                </DialogTitle>
-                <DialogDescription>
+                </SheetTitle>
+                <SheetDescription>
                   关联业务单据：{selectedVoucher.sourceDocNo} · 记账日期{' '}
                   {selectedVoucher.postingDate} · 汇率 1 USD ={' '}
                   {selectedVoucher.exchangeRate.toFixed(2)} RMB
-                </DialogDescription>
-              </DialogHeader>
+                </SheetDescription>
+              </SheetHeader>
 
-              <div className='space-y-4'>
+              <div className='flex-1 overflow-y-auto px-6 py-5'>
+                <div className='space-y-4'>
                 {selectedVoucher.hasUnresolvedException && (
                   <div className='flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300'>
                     <ShieldAlert className='mt-0.5 h-4 w-4 shrink-0' />
@@ -638,60 +656,65 @@ export function VouchersPage() {
                       当前调整备注：{selectedVoucher.adjustReason}
                     </div>
                   )}
+                </div>
               </div>
 
-              <DialogFooter className='gap-2 sm:justify-between'>
-                <Button
-                  variant='outline'
-                  onClick={() => setSelectedVoucherId(null)}
-                >
-                  关闭
-                </Button>
-                {selectedVoucher.status !== 'posted' ? (
-                  <div className='flex flex-wrap gap-2'>
-                    <Button
-                      variant='outline'
-                      onClick={() => handleMarkManualAdjust(selectedVoucher)}
-                    >
-                      <Wrench className='mr-1.5 h-4 w-4' />
-                      标记人工调整
-                    </Button>
-                    <Button
-                      disabled={Boolean(selectedVoucher.hasUnresolvedException)}
-                      title={
-                        selectedVoucher.hasUnresolvedException
-                          ? '存在未闭环关联差异，禁止过账'
-                          : '一键审核过账'
-                      }
-                      onClick={() => handlePostVoucher(selectedVoucher)}
-                    >
-                      {selectedVoucher.hasUnresolvedException ? (
-                        <>
-                          <AlertTriangle className='mr-1.5 h-4 w-4' />
-                          未闭环差异禁止过账
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className='mr-1.5 h-4 w-4' />
-                          一键审核过账
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                ) : (
-                  <Badge
+              <SheetFooter className='border-t px-6 py-4'>
+                <div className='flex w-full flex-wrap items-center justify-between gap-2'>
+                  <Button
                     variant='outline'
-                    className='border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-700 dark:text-emerald-300'
+                    onClick={() => setSelectedVoucherId(null)}
                   >
-                    <CheckCircle2 className='mr-1.5 h-3.5 w-3.5' />
-                    该凭证已审核过账至总账
-                  </Badge>
-                )}
-              </DialogFooter>
+                    关闭
+                  </Button>
+                  {selectedVoucher.status !== 'posted' ? (
+                    <div className='flex flex-wrap gap-2'>
+                      <Button
+                        variant='outline'
+                        onClick={() => handleMarkManualAdjust(selectedVoucher)}
+                      >
+                        <Wrench className='mr-1.5 h-4 w-4' />
+                        标记人工调整
+                      </Button>
+                      <Button
+                        disabled={Boolean(
+                          selectedVoucher.hasUnresolvedException
+                        )}
+                        title={
+                          selectedVoucher.hasUnresolvedException
+                            ? '存在未闭环关联差异，禁止过账'
+                            : '一键审核过账'
+                        }
+                        onClick={() => handlePostVoucher(selectedVoucher)}
+                      >
+                        {selectedVoucher.hasUnresolvedException ? (
+                          <>
+                            <AlertTriangle className='mr-1.5 h-4 w-4' />
+                            未闭环差异禁止过账
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className='mr-1.5 h-4 w-4' />
+                            一键审核过账
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Badge
+                      variant='outline'
+                      className='border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-700 dark:text-emerald-300'
+                    >
+                      <CheckCircle2 className='mr-1.5 h-3.5 w-3.5' />
+                      该凭证已审核过账至总账
+                    </Badge>
+                  )}
+                </div>
+              </SheetFooter>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </>
   )
 }

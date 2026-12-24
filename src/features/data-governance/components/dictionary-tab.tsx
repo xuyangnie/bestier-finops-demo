@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import {
   Database,
   Eye,
   KeyRound,
   Lock,
+  MoreHorizontal,
   Search as SearchIcon,
   ShieldAlert,
 } from 'lucide-react'
@@ -18,8 +19,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Select,
   SelectContent,
@@ -152,7 +158,7 @@ export function DictionaryTab() {
                   <TableHead className='w-[190px]'>主键（PK）</TableHead>
                   <TableHead className='w-[165px]'>更新策略</TableHead>
                   <TableHead className='w-[115px]'>脱敏等级</TableHead>
-                  <TableHead className='w-[96px] text-right'>字段明细</TableHead>
+                  <TableHead className='w-[68px] text-right'>操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -207,19 +213,32 @@ export function DictionaryTab() {
                         {tbl.sensitivity}
                       </Badge>
                     </TableCell>
-                    <TableCell className='text-right'>
-                      <Button
-                        size='sm'
-                        variant='ghost'
-                        className='h-7 gap-1 px-2 text-xs'
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setActiveTable(tbl)
-                        }}
-                      >
-                        <Eye className='h-3.5 w-3.5' />
-                        查看
-                      </Button>
+                    <TableCell
+                      className='text-right'
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            className='h-8 w-8'
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label='操作'
+                          >
+                            <MoreHorizontal className='h-4 w-4' />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align='end' className='w-44'>
+                          <DropdownMenuItem
+                            onClick={() => setActiveTable(tbl)}
+                          >
+                            <Eye className='mr-2 h-4 w-4' />
+                            查看字段明细
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -246,10 +265,13 @@ export function DictionaryTab() {
           if (!open) setActiveTable(null)
         }}
       >
-        <SheetContent className='flex w-full flex-col sm:max-w-2xl'>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
           {activeTable && (
             <>
-              <SheetHeader className='space-y-2 pb-2'>
+              <SheetHeader className='border-b px-6 py-4 pe-12'>
                 <div className='flex flex-wrap items-center gap-2'>
                   <Badge variant='outline' className='font-mono text-xs'>
                     {activeTable.layer}
@@ -274,153 +296,155 @@ export function DictionaryTab() {
                 </SheetDescription>
               </SheetHeader>
 
-              <div className='space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs'>
-                <div>
-                  <span className='font-semibold text-foreground'>
-                    表粒度（1 行代表什么）：
-                  </span>
-                  <span className='text-muted-foreground'>
-                    {activeTable.grain}
-                  </span>
-                </div>
-                <div>
-                  <span className='font-semibold text-foreground'>
-                    主键与更新策略：
-                  </span>
-                  <code className='mx-1 rounded bg-muted px-1 py-0.5 font-mono'>
-                    {activeTable.primaryKey}
-                  </code>
-                  <span className='text-muted-foreground'>
-                    · {activeTable.updateStrategy}
-                  </span>
-                </div>
-                <div>
-                  <span className='font-semibold text-foreground'>
-                    防膨胀约束：
-                  </span>
-                  <span className='text-muted-foreground'>
-                    {activeTable.antiInflationRule}
-                  </span>
-                </div>
-              </div>
+              <div className='flex-1 overflow-y-auto px-6 py-5'>
+                <div className='space-y-5'>
+                  <div className='space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs'>
+                    <div>
+                      <span className='font-semibold text-foreground'>
+                        表粒度（1 行代表什么）：
+                      </span>
+                      <span className='text-muted-foreground'>
+                        {activeTable.grain}
+                      </span>
+                    </div>
+                    <div>
+                      <span className='font-semibold text-foreground'>
+                        主键与更新策略：
+                      </span>
+                      <code className='mx-1 rounded bg-muted px-1 py-0.5 font-mono'>
+                        {activeTable.primaryKey}
+                      </code>
+                      <span className='text-muted-foreground'>
+                        · {activeTable.updateStrategy}
+                      </span>
+                    </div>
+                    <div>
+                      <span className='font-semibold text-foreground'>
+                        防膨胀约束：
+                      </span>
+                      <span className='text-muted-foreground'>
+                        {activeTable.antiInflationRule}
+                      </span>
+                    </div>
+                  </div>
 
-              <Alert className='border-amber-500/40 bg-amber-500/5 py-2.5'>
-                <ShieldAlert className='h-4 w-4 text-amber-600 dark:text-amber-400' />
-                <AlertTitle className='text-xs font-semibold'>
-                  财务精度红线：强制 NUMERIC(14,2) · 严禁浮点
-                </AlertTitle>
-                <AlertDescription className='text-[11px] text-muted-foreground'>
-                  金额字段统一使用{' '}
-                  <code className='rounded bg-muted px-1 py-0.5 font-mono text-foreground'>
-                    NUMERIC(14,2)
-                  </code>
-                  ，体积与分摊系数使用{' '}
-                  <code className='rounded bg-muted px-1 py-0.5 font-mono text-foreground'>
-                    NUMERIC(10,4)
-                  </code>
-                  ，禁止使用 FLOAT / DOUBLE PRECISION。
-                </AlertDescription>
-              </Alert>
+                  <Alert className='border-amber-500/40 bg-amber-500/5 py-2.5'>
+                    <ShieldAlert className='h-4 w-4 text-amber-600 dark:text-amber-400' />
+                    <AlertTitle className='text-xs font-semibold'>
+                      财务精度红线：强制 NUMERIC(14,2) · 严禁浮点
+                    </AlertTitle>
+                    <AlertDescription className='text-[11px] text-muted-foreground'>
+                      金额字段统一使用{' '}
+                      <code className='rounded bg-muted px-1 py-0.5 font-mono text-foreground'>
+                        NUMERIC(14,2)
+                      </code>
+                      ，体积与分摊系数使用{' '}
+                      <code className='rounded bg-muted px-1 py-0.5 font-mono text-foreground'>
+                        NUMERIC(10,4)
+                      </code>
+                      ，禁止使用 FLOAT / DOUBLE PRECISION。
+                    </AlertDescription>
+                  </Alert>
 
-              <Separator />
+                  <Separator />
 
-              <div className='flex items-center justify-between text-xs'>
-                <span className='font-semibold'>
-                  字段定义列表（共{' '}
-                  <span className='tabular-nums'>
-                    {activeTable.columns.length}
-                  </span>{' '}
-                  个核心字段）
-                </span>
-                <span className='text-emerald-700 dark:text-emerald-400'>
-                  金额字段均已校验为 NUMERIC(14,2)
-                </span>
-              </div>
+                  <div className='flex items-center justify-between text-xs'>
+                    <span className='font-semibold'>
+                      字段定义列表（共{' '}
+                      <span className='tabular-nums'>
+                        {activeTable.columns.length}
+                      </span>{' '}
+                      个核心字段）
+                    </span>
+                    <span className='text-emerald-700 dark:text-emerald-400'>
+                      金额字段均已校验为 NUMERIC(14,2)
+                    </span>
+                  </div>
 
-              <ScrollArea className='flex-1 pr-3'>
-                <div className='rounded-md border'>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className='w-[165px]'>字段名</TableHead>
-                        <TableHead className='w-[125px]'>数据类型</TableHead>
-                        <TableHead className='w-[92px]'>脱敏</TableHead>
-                        <TableHead>业务说明与示例</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {activeTable.columns.map((col) => (
-                        <TableRow key={col.name}>
-                          <TableCell className='align-top'>
-                            <div className='font-mono text-xs font-semibold'>
-                              {col.name}
-                            </div>
-                            <div className='mt-1 flex flex-wrap gap-1'>
-                              {col.isPk && (
-                                <Badge className='h-4 px-1 font-mono text-[10px]'>
-                                  PK
-                                </Badge>
-                              )}
-                              {col.isFk && (
-                                <Badge
-                                  variant='secondary'
-                                  className='h-4 px-1 font-mono text-[10px]'
-                                >
-                                  FK
-                                </Badge>
-                              )}
-                              {!col.nullable && (
-                                <Badge
-                                  variant='outline'
-                                  className='h-4 px-1 text-[10px] text-muted-foreground'
-                                >
-                                  NOT NULL
-                                </Badge>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className='align-top'>
-                            <code
-                              className={cn(
-                                'rounded px-1.5 py-0.5 font-mono text-[11px]',
-                                col.isMoneyField
-                                  ? 'bg-emerald-500/15 font-semibold text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-muted text-foreground'
-                              )}
-                            >
-                              {col.dataType}
-                            </code>
-                            {col.isMoneyField && (
-                              <p className='mt-1 text-[10px] text-emerald-700 dark:text-emerald-400'>
-                                定点金额·禁浮点
-                              </p>
-                            )}
-                          </TableCell>
-                          <TableCell className='align-top'>
-                            <Badge
-                              variant='outline'
-                              className={cn(
-                                'text-[10px]',
-                                getSensitivityBadgeClass(col.sensitivity)
-                              )}
-                            >
-                              {col.sensitivity.split(' ')[0]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className='align-top text-xs'>
-                            <p className='text-foreground/90'>
-                              {col.description}
-                            </p>
-                            <p className='mt-1 font-mono text-[11px] text-muted-foreground tabular-nums'>
-                              示例：{col.example}
-                            </p>
-                          </TableCell>
+                  <div className='rounded-md border'>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className='w-[165px]'>字段名</TableHead>
+                          <TableHead className='w-[125px]'>数据类型</TableHead>
+                          <TableHead className='w-[92px]'>脱敏</TableHead>
+                          <TableHead>业务说明与示例</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {activeTable.columns.map((col) => (
+                          <TableRow key={col.name}>
+                            <TableCell className='align-top'>
+                              <div className='font-mono text-xs font-semibold'>
+                                {col.name}
+                              </div>
+                              <div className='mt-1 flex flex-wrap gap-1'>
+                                {col.isPk && (
+                                  <Badge className='h-4 px-1 font-mono text-[10px]'>
+                                    PK
+                                  </Badge>
+                                )}
+                                {col.isFk && (
+                                  <Badge
+                                    variant='secondary'
+                                    className='h-4 px-1 font-mono text-[10px]'
+                                  >
+                                    FK
+                                  </Badge>
+                                )}
+                                {!col.nullable && (
+                                  <Badge
+                                    variant='outline'
+                                    className='h-4 px-1 text-[10px] text-muted-foreground'
+                                  >
+                                    NOT NULL
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell className='align-top'>
+                              <code
+                                className={cn(
+                                  'rounded px-1.5 py-0.5 font-mono text-[11px]',
+                                  col.isMoneyField
+                                    ? 'bg-emerald-500/15 font-semibold text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-muted text-foreground'
+                                )}
+                              >
+                                {col.dataType}
+                              </code>
+                              {col.isMoneyField && (
+                                <p className='mt-1 text-[10px] text-emerald-700 dark:text-emerald-400'>
+                                  定点金额·禁浮点
+                                </p>
+                              )}
+                            </TableCell>
+                            <TableCell className='align-top'>
+                              <Badge
+                                variant='outline'
+                                className={cn(
+                                  'text-[10px]',
+                                  getSensitivityBadgeClass(col.sensitivity)
+                                )}
+                              >
+                                {col.sensitivity.split(' ')[0]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className='align-top text-xs'>
+                              <p className='text-foreground/90'>
+                                {col.description}
+                              </p>
+                              <p className='mt-1 font-mono text-[11px] text-muted-foreground tabular-nums'>
+                                示例：{col.example}
+                              </p>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 </div>
-              </ScrollArea>
+              </div>
             </>
           )}
         </SheetContent>

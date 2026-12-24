@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  ArrowUpRight,
   BookOpen,
   Box,
   FileSearch,
+  MoreHorizontal,
   Search as SearchIcon,
   ShieldCheck,
   TrendingDown,
@@ -12,15 +12,21 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
 import {
   Table,
   TableBody,
@@ -213,116 +219,121 @@ function SkuProfitPage() {
           </div>
 
           <div className='flex items-center gap-2'>
-            {/* 次级层 1：分摊口径说明弹窗 */}
-            <Dialog>
-              <DialogTrigger asChild>
+            {/* 次级层 1：分摊口径说明抽屉 */}
+            <Sheet>
+              <SheetTrigger asChild>
                 <Button variant='outline' size='sm' className='gap-1.5'>
                   <BookOpen className='h-4 w-4' />
                   分摊口径
                 </Button>
-              </DialogTrigger>
-              <DialogContent className='sm:max-w-2xl'>
-                <DialogHeader>
-                  <DialogTitle>费用分摊与多渠道核算口径</DialogTitle>
-                  <DialogDescription>
+              </SheetTrigger>
+              <SheetContent
+                side='right'
+                className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+              >
+                <SheetHeader className='border-b px-6 py-4 pe-12'>
+                  <SheetTitle>费用分摊与多渠道核算口径</SheetTitle>
+                  <SheetDescription>
                     账期 {DEFAULT_PERIOD} · 统一记账汇率 1 USD ={' '}
                     {EXCHANGE_RATE_USD_TO_RMB.toFixed(2)} RMB · 净销售额已剔除价外销售税
-                  </DialogDescription>
-                </DialogHeader>
+                  </SheetDescription>
+                </SheetHeader>
 
-                <Tabs defaultValue='allocation' className='mt-1'>
-                  <TabsList className='grid w-full grid-cols-2'>
-                    <TabsTrigger value='allocation' className='text-xs'>
-                      公共费用分摊规则
-                    </TabsTrigger>
-                    <TabsTrigger value='channels' className='text-xs'>
-                      3P / DSV / DI / DTC 口径对照
-                    </TabsTrigger>
-                  </TabsList>
+                <div className='flex-1 overflow-y-auto px-6 py-5'>
+                  <Tabs defaultValue='allocation'>
+                    <TabsList className='grid w-full grid-cols-2'>
+                      <TabsTrigger value='allocation' className='text-xs'>
+                        公共费用分摊规则
+                      </TabsTrigger>
+                      <TabsTrigger value='channels' className='text-xs'>
+                        3P / DSV / DI / DTC 口径对照
+                      </TabsTrigger>
+                    </TabsList>
 
-                  <TabsContent value='allocation' className='mt-4 space-y-3'>
-                    <div className='grid gap-3 sm:grid-cols-2'>
-                      {ALLOCATION_RULES.map((rule) => (
-                        <div
-                          key={rule.title}
-                          className='rounded-lg border bg-muted/20 p-3.5'
-                        >
-                          <div className='text-sm font-semibold'>
-                            {rule.title}
+                    <TabsContent value='allocation' className='mt-4 space-y-3'>
+                      <div className='grid gap-3 sm:grid-cols-2'>
+                        {ALLOCATION_RULES.map((rule) => (
+                          <div
+                            key={rule.title}
+                            className='rounded-lg border bg-muted/20 p-3.5'
+                          >
+                            <div className='text-sm font-semibold'>
+                              {rule.title}
+                            </div>
+                            <div className='mt-0.5 text-xs font-medium text-primary'>
+                              {rule.method}
+                            </div>
+                            <p className='mt-2 text-xs leading-relaxed text-muted-foreground'>
+                              {rule.detail}
+                            </p>
                           </div>
-                          <div className='mt-0.5 text-xs font-medium text-primary'>
-                            {rule.method}
-                          </div>
-                          <p className='mt-2 text-xs leading-relaxed text-muted-foreground'>
-                            {rule.detail}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <Separator />
-
-                    <div className='flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 text-xs'>
-                      <ShieldCheck className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                      <div className='text-foreground/85'>
-                        <span className='font-semibold text-emerald-700 dark:text-emerald-400'>
-                          防重复计数校验（PASS）：
-                        </span>
-                        大件家具一对多拆箱发运统一按{' '}
-                        <code className='rounded bg-muted px-1 py-0.5 font-mono text-[11px]'>
-                          (order_id, sku)
-                        </code>{' '}
-                        预聚合后再与包裹/退款/结算表 Join，彻底杜绝拆箱放大销售额。
+                        ))}
                       </div>
-                    </div>
-                  </TabsContent>
 
-                  <TabsContent value='channels' className='mt-4'>
-                    <div className='rounded-md border'>
-                      <Table>
-                        <TableHeader>
-                          <TableRow className='bg-muted/40'>
-                            <TableHead className='w-[72px] text-xs'>
-                              模式
-                            </TableHead>
-                            <TableHead className='text-xs'>佣金 / 折让</TableHead>
-                            <TableHead className='text-xs'>海外仓尾程</TableHead>
-                            <TableHead className='text-xs'>广告分摊</TableHead>
-                            <TableHead className='text-xs'>结算特点</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {CHANNEL_CALIBER_MATRIX.map((item) => (
-                            <TableRow key={item.mode}>
-                              <TableCell className='align-top'>
-                                <Badge
-                                  variant='outline'
-                                  className={CHANNEL_BADGE_CLASS[item.mode]}
-                                >
-                                  {item.mode}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className='whitespace-normal text-xs'>
-                                {item.commission}
-                              </TableCell>
-                              <TableCell className='whitespace-normal text-xs'>
-                                {item.lastMile}
-                              </TableCell>
-                              <TableCell className='whitespace-normal text-xs'>
-                                {item.ads}
-                              </TableCell>
-                              <TableCell className='whitespace-normal text-xs text-muted-foreground'>
-                                {item.settlement}
-                              </TableCell>
+                      <Separator />
+
+                      <div className='flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 text-xs'>
+                        <ShieldCheck className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
+                        <div className='text-foreground/85'>
+                          <span className='font-semibold text-emerald-700 dark:text-emerald-400'>
+                            防重复计数校验（PASS）：
+                          </span>
+                          大件家具一对多拆箱发运统一按{' '}
+                          <code className='rounded bg-muted px-1 py-0.5 font-mono text-[11px]'>
+                            (order_id, sku)
+                          </code>{' '}
+                          预聚合后再与包裹/退款/结算表 Join，彻底杜绝拆箱放大销售额。
+                        </div>
+                      </div>
+                    </TabsContent>
+
+                    <TabsContent value='channels' className='mt-4'>
+                      <div className='rounded-md border'>
+                        <Table>
+                          <TableHeader>
+                            <TableRow className='bg-muted/40'>
+                              <TableHead className='w-[72px] text-xs'>
+                                模式
+                              </TableHead>
+                              <TableHead className='text-xs'>佣金 / 折让</TableHead>
+                              <TableHead className='text-xs'>海外仓尾程</TableHead>
+                              <TableHead className='text-xs'>广告分摊</TableHead>
+                              <TableHead className='text-xs'>结算特点</TableHead>
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </TabsContent>
-                </Tabs>
-              </DialogContent>
-            </Dialog>
+                          </TableHeader>
+                          <TableBody>
+                            {CHANNEL_CALIBER_MATRIX.map((item) => (
+                              <TableRow key={item.mode}>
+                                <TableCell className='align-top'>
+                                  <Badge
+                                    variant='outline'
+                                    className={CHANNEL_BADGE_CLASS[item.mode]}
+                                  >
+                                    {item.mode}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className='whitespace-normal text-xs'>
+                                  {item.commission}
+                                </TableCell>
+                                <TableCell className='whitespace-normal text-xs'>
+                                  {item.lastMile}
+                                </TableCell>
+                                <TableCell className='whitespace-normal text-xs'>
+                                  {item.ads}
+                                </TableCell>
+                                <TableCell className='whitespace-normal text-xs text-muted-foreground'>
+                                  {item.settlement}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </TabsContent>
+                  </Tabs>
+                </div>
+              </SheetContent>
+            </Sheet>
 
             <Button
               size='sm'
@@ -457,8 +468,8 @@ function SkuProfitPage() {
                   <TableHead className='min-w-[120px] text-right text-xs text-muted-foreground'>
                     净利润 / 净利率
                   </TableHead>
-                  <TableHead className='w-[92px] pr-4 text-right text-xs text-muted-foreground'>
-                    穿透
+                  <TableHead className='w-[68px] pr-4 text-right text-xs text-muted-foreground'>
+                    操作
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -635,28 +646,34 @@ function SkuProfitPage() {
                           className='py-3 pr-4 text-right align-top'
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {hasDrilldown ? (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='ghost'
-                              className='h-7 gap-1 px-2 text-xs text-muted-foreground group-hover:bg-accent group-hover:text-foreground'
-                              onClick={() => openDrilldownForRow(row)}
-                            >
-                              查账
-                              <ArrowUpRight className='h-3.5 w-3.5' />
-                            </Button>
-                          ) : (
-                            <Button
-                              type='button'
-                              size='sm'
-                              variant='ghost'
-                              disabled
-                              className='h-7 px-2 text-xs text-muted-foreground/70'
-                            >
-                              样本汇总
-                            </Button>
-                          )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                className='h-8 w-8'
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label='操作'
+                              >
+                                <MoreHorizontal className='h-4 w-4' />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align='end' className='w-44'>
+                              {hasDrilldown ? (
+                                <DropdownMenuItem
+                                  onClick={() => openDrilldownForRow(row)}
+                                >
+                                  <FileSearch className='mr-2 h-4 w-4' />
+                                  穿透查账
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem disabled>
+                                  仅汇总样本 · 无拆箱明细
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </TableCell>
                       </TableRow>
                     )

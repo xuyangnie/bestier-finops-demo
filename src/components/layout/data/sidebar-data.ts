@@ -75,9 +75,17 @@ export const sidebarData: SidebarData = {
           icon: Scale,
           items: [
             {
-              title: '对账差异',
+              title: '原始账单管理',
+              url: '/reconciliation/bills',
+            },
+            {
+              title: '差异处理中心',
               url: '/reconciliation/exceptions',
               badge: '3',
+            },
+            {
+              title: '对账报表',
+              url: '/reconciliation/reports',
             },
             {
               title: 'AI 自动凭证',
@@ -100,7 +108,7 @@ export const sidebarData: SidebarData = {
           icon: SlidersHorizontal,
           items: [
             {
-              title: '渠道连接器',
+              title: '外部系统接入',
               url: '/config-center/connectors',
             },
             {
@@ -112,13 +120,31 @@ export const sidebarData: SidebarData = {
               title: '汇率与分摊规则',
               url: '/config-center/rules',
             },
+            {
+              title: '对账规则配置',
+              url: '/config-center/recon-rules',
+            },
           ],
         },
         {
           title: '调度监控',
-          url: '/pipeline-monitor',
           badge: '1',
           icon: Activity,
+          items: [
+            {
+              title: '上游数据同步',
+              url: '/pipeline-monitor/upstream',
+              badge: '1',
+            },
+            {
+              title: '对账任务调度',
+              url: '/pipeline-monitor/recon-jobs',
+            },
+            {
+              title: '下游推送监控',
+              url: '/pipeline-monitor/downstream',
+            },
+          ],
         },
         {
           title: '数据治理',

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,7 +14,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -54,9 +53,9 @@ export function AiDiagnoseSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side='right'
-        className='flex w-full flex-col gap-0 p-0 sm:max-w-2xl'
+        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
       >
-        <SheetHeader className='border-b px-6 py-4'>
+        <SheetHeader className='border-b px-6 py-4 pe-12'>
           <div className='flex items-center gap-2'>
             <Badge
               variant='outline'
@@ -93,7 +92,7 @@ export function AiDiagnoseSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <ScrollArea className='flex-1 px-6 py-5'>
+        <div className='flex-1 overflow-y-auto px-6 py-5'>
           <div className='space-y-5'>
             {/* 1. 原始报错日志片段 */}
             <section className='space-y-2'>
@@ -197,7 +196,7 @@ export function AiDiagnoseSheet({
               </div>
             </section>
           </div>
-        </ScrollArea>
+        </div>
 
         <SheetFooter className='border-t px-6 py-4'>
           <div className='flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>

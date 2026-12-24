@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AlertTriangle,
@@ -21,7 +21,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Select,
   SelectContent,
@@ -34,6 +33,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -562,9 +562,12 @@ function InventoryAnalyticsPage() {
 
       {/* 右侧抽屉：海外仓月租分摊明细与守恒核验 */}
       <Sheet open={rentSheetOpen} onOpenChange={setRentSheetOpen}>
-        <SheetContent className='flex w-full flex-col gap-0 p-0 sm:max-w-2xl'>
-          <SheetHeader className='border-b px-6 py-4'>
-            <div className='flex items-center justify-between gap-2 pr-6'>
+        <SheetContent
+          side='right'
+          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+        >
+          <SheetHeader className='border-b px-6 py-4 pe-12'>
+            <div className='flex items-center justify-between gap-2'>
               <div>
                 <SheetTitle className='text-base'>
                   海外仓月租分摊明细与守恒核验
@@ -602,7 +605,7 @@ function InventoryAnalyticsPage() {
             </div>
           </SheetHeader>
 
-          <ScrollArea className='flex-1 px-6 py-4'>
+          <div className='flex-1 overflow-y-auto px-6 py-5'>
             <div className='space-y-5'>
               {/* 账单核心参数汇总 */}
               <div className='grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3.5 text-xs sm:grid-cols-3'>
@@ -719,9 +722,9 @@ function InventoryAnalyticsPage() {
                 </div>
               </div>
             </div>
-          </ScrollArea>
+          </div>
 
-          <div className='flex items-center justify-between border-t px-6 py-3.5'>
+          <SheetFooter className='flex-row items-center justify-between border-t px-6 py-4'>
             <span className='text-xs text-muted-foreground'>
               承运商：{rentBill.provider}
             </span>
@@ -734,7 +737,7 @@ function InventoryAnalyticsPage() {
               <Download className='h-3.5 w-3.5' />
               导出分摊底稿
             </Button>
-          </div>
+          </SheetFooter>
         </SheetContent>
       </Sheet>
     </>

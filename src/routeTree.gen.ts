@@ -30,6 +30,7 @@ import { Route as AuthenticatedAppsIndexRouteImport } from './routes/_authentica
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
 import { Route as AuthenticatedConfigCenterIndexRouteImport } from './routes/_authenticated/config-center/index'
 import { Route as AuthenticatedConfigCenterConnectorsRouteImport } from './routes/_authenticated/config-center/connectors'
+import { Route as AuthenticatedConfigCenterReconRulesRouteImport } from './routes/_authenticated/config-center/recon-rules'
 import { Route as AuthenticatedConfigCenterRulesRouteImport } from './routes/_authenticated/config-center/rules'
 import { Route as AuthenticatedConfigCenterSkuBomRouteImport } from './routes/_authenticated/config-center/sku-bom'
 import { Route as AuthenticatedDataGovernanceIndexRouteImport } from './routes/_authenticated/data-governance/index'
@@ -39,8 +40,13 @@ import { Route as AuthenticatedDataGovernanceMetricsRouteImport } from './routes
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
 import { Route as AuthenticatedPipelineMonitorIndexRouteImport } from './routes/_authenticated/pipeline-monitor/index'
+import { Route as AuthenticatedPipelineMonitorDownstreamRouteImport } from './routes/_authenticated/pipeline-monitor/downstream'
+import { Route as AuthenticatedPipelineMonitorReconJobsRouteImport } from './routes/_authenticated/pipeline-monitor/recon-jobs'
+import { Route as AuthenticatedPipelineMonitorUpstreamRouteImport } from './routes/_authenticated/pipeline-monitor/upstream'
 import { Route as AuthenticatedReconciliationIndexRouteImport } from './routes/_authenticated/reconciliation/index'
+import { Route as AuthenticatedReconciliationBillsRouteImport } from './routes/_authenticated/reconciliation/bills'
 import { Route as AuthenticatedReconciliationExceptionsRouteImport } from './routes/_authenticated/reconciliation/exceptions'
+import { Route as AuthenticatedReconciliationReportsRouteImport } from './routes/_authenticated/reconciliation/reports'
 import { Route as AuthenticatedReconciliationVouchersRouteImport } from './routes/_authenticated/reconciliation/vouchers'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
@@ -162,6 +168,12 @@ const AuthenticatedConfigCenterConnectorsRoute =
     path: '/config-center/connectors',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedConfigCenterReconRulesRoute =
+  AuthenticatedConfigCenterReconRulesRouteImport.update({
+    id: '/config-center/recon-rules',
+    path: '/config-center/recon-rules',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedConfigCenterRulesRoute =
   AuthenticatedConfigCenterRulesRouteImport.update({
     id: '/config-center/rules',
@@ -216,16 +228,46 @@ const AuthenticatedPipelineMonitorIndexRoute =
     path: '/pipeline-monitor/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPipelineMonitorDownstreamRoute =
+  AuthenticatedPipelineMonitorDownstreamRouteImport.update({
+    id: '/pipeline-monitor/downstream',
+    path: '/pipeline-monitor/downstream',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPipelineMonitorReconJobsRoute =
+  AuthenticatedPipelineMonitorReconJobsRouteImport.update({
+    id: '/pipeline-monitor/recon-jobs',
+    path: '/pipeline-monitor/recon-jobs',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPipelineMonitorUpstreamRoute =
+  AuthenticatedPipelineMonitorUpstreamRouteImport.update({
+    id: '/pipeline-monitor/upstream',
+    path: '/pipeline-monitor/upstream',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedReconciliationIndexRoute =
   AuthenticatedReconciliationIndexRouteImport.update({
     id: '/reconciliation/',
     path: '/reconciliation/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedReconciliationBillsRoute =
+  AuthenticatedReconciliationBillsRouteImport.update({
+    id: '/reconciliation/bills',
+    path: '/reconciliation/bills',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedReconciliationExceptionsRoute =
   AuthenticatedReconciliationExceptionsRouteImport.update({
     id: '/reconciliation/exceptions',
     path: '/reconciliation/exceptions',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedReconciliationReportsRoute =
+  AuthenticatedReconciliationReportsRouteImport.update({
+    id: '/reconciliation/reports',
+    path: '/reconciliation/reports',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedReconciliationVouchersRoute =
@@ -298,13 +340,19 @@ export interface FileRoutesByFullPath {
   '/analytics/inventory': typeof AuthenticatedAnalyticsInventoryRoute
   '/analytics/sales-ads': typeof AuthenticatedAnalyticsSalesAdsRoute
   '/config-center/connectors': typeof AuthenticatedConfigCenterConnectorsRoute
+  '/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
   '/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/pipeline-monitor/downstream': typeof AuthenticatedPipelineMonitorDownstreamRoute
+  '/pipeline-monitor/recon-jobs': typeof AuthenticatedPipelineMonitorReconJobsRoute
+  '/pipeline-monitor/upstream': typeof AuthenticatedPipelineMonitorUpstreamRoute
+  '/reconciliation/bills': typeof AuthenticatedReconciliationBillsRoute
   '/reconciliation/exceptions': typeof AuthenticatedReconciliationExceptionsRoute
+  '/reconciliation/reports': typeof AuthenticatedReconciliationReportsRoute
   '/reconciliation/vouchers': typeof AuthenticatedReconciliationVouchersRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
@@ -339,13 +387,19 @@ export interface FileRoutesByTo {
   '/analytics/inventory': typeof AuthenticatedAnalyticsInventoryRoute
   '/analytics/sales-ads': typeof AuthenticatedAnalyticsSalesAdsRoute
   '/config-center/connectors': typeof AuthenticatedConfigCenterConnectorsRoute
+  '/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
   '/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/pipeline-monitor/downstream': typeof AuthenticatedPipelineMonitorDownstreamRoute
+  '/pipeline-monitor/recon-jobs': typeof AuthenticatedPipelineMonitorReconJobsRoute
+  '/pipeline-monitor/upstream': typeof AuthenticatedPipelineMonitorUpstreamRoute
+  '/reconciliation/bills': typeof AuthenticatedReconciliationBillsRoute
   '/reconciliation/exceptions': typeof AuthenticatedReconciliationExceptionsRoute
+  '/reconciliation/reports': typeof AuthenticatedReconciliationReportsRoute
   '/reconciliation/vouchers': typeof AuthenticatedReconciliationVouchersRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
@@ -383,13 +437,19 @@ export interface FileRoutesById {
   '/_authenticated/analytics/inventory': typeof AuthenticatedAnalyticsInventoryRoute
   '/_authenticated/analytics/sales-ads': typeof AuthenticatedAnalyticsSalesAdsRoute
   '/_authenticated/config-center/connectors': typeof AuthenticatedConfigCenterConnectorsRoute
+  '/_authenticated/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/_authenticated/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/_authenticated/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
   '/_authenticated/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/_authenticated/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/_authenticated/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/pipeline-monitor/downstream': typeof AuthenticatedPipelineMonitorDownstreamRoute
+  '/_authenticated/pipeline-monitor/recon-jobs': typeof AuthenticatedPipelineMonitorReconJobsRoute
+  '/_authenticated/pipeline-monitor/upstream': typeof AuthenticatedPipelineMonitorUpstreamRoute
+  '/_authenticated/reconciliation/bills': typeof AuthenticatedReconciliationBillsRoute
   '/_authenticated/reconciliation/exceptions': typeof AuthenticatedReconciliationExceptionsRoute
+  '/_authenticated/reconciliation/reports': typeof AuthenticatedReconciliationReportsRoute
   '/_authenticated/reconciliation/vouchers': typeof AuthenticatedReconciliationVouchersRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/_authenticated/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
@@ -427,13 +487,19 @@ export interface FileRouteTypes {
     | '/analytics/inventory'
     | '/analytics/sales-ads'
     | '/config-center/connectors'
+    | '/config-center/recon-rules'
     | '/config-center/rules'
     | '/config-center/sku-bom'
     | '/data-governance/dictionary'
     | '/data-governance/lineage'
     | '/data-governance/metrics'
     | '/errors/$error'
+    | '/pipeline-monitor/downstream'
+    | '/pipeline-monitor/recon-jobs'
+    | '/pipeline-monitor/upstream'
+    | '/reconciliation/bills'
     | '/reconciliation/exceptions'
+    | '/reconciliation/reports'
     | '/reconciliation/vouchers'
     | '/settings/account'
     | '/settings/appearance'
@@ -468,13 +534,19 @@ export interface FileRouteTypes {
     | '/analytics/inventory'
     | '/analytics/sales-ads'
     | '/config-center/connectors'
+    | '/config-center/recon-rules'
     | '/config-center/rules'
     | '/config-center/sku-bom'
     | '/data-governance/dictionary'
     | '/data-governance/lineage'
     | '/data-governance/metrics'
     | '/errors/$error'
+    | '/pipeline-monitor/downstream'
+    | '/pipeline-monitor/recon-jobs'
+    | '/pipeline-monitor/upstream'
+    | '/reconciliation/bills'
     | '/reconciliation/exceptions'
+    | '/reconciliation/reports'
     | '/reconciliation/vouchers'
     | '/settings/account'
     | '/settings/appearance'
@@ -511,13 +583,19 @@ export interface FileRouteTypes {
     | '/_authenticated/analytics/inventory'
     | '/_authenticated/analytics/sales-ads'
     | '/_authenticated/config-center/connectors'
+    | '/_authenticated/config-center/recon-rules'
     | '/_authenticated/config-center/rules'
     | '/_authenticated/config-center/sku-bom'
     | '/_authenticated/data-governance/dictionary'
     | '/_authenticated/data-governance/lineage'
     | '/_authenticated/data-governance/metrics'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/pipeline-monitor/downstream'
+    | '/_authenticated/pipeline-monitor/recon-jobs'
+    | '/_authenticated/pipeline-monitor/upstream'
+    | '/_authenticated/reconciliation/bills'
     | '/_authenticated/reconciliation/exceptions'
+    | '/_authenticated/reconciliation/reports'
     | '/_authenticated/reconciliation/vouchers'
     | '/_authenticated/settings/account'
     | '/_authenticated/settings/appearance'
@@ -700,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfigCenterConnectorsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/config-center/recon-rules': {
+      id: '/_authenticated/config-center/recon-rules'
+      path: '/config-center/recon-rules'
+      fullPath: '/config-center/recon-rules'
+      preLoaderRoute: typeof AuthenticatedConfigCenterReconRulesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/config-center/rules': {
       id: '/_authenticated/config-center/rules'
       path: '/config-center/rules'
@@ -763,6 +848,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPipelineMonitorIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pipeline-monitor/downstream': {
+      id: '/_authenticated/pipeline-monitor/downstream'
+      path: '/pipeline-monitor/downstream'
+      fullPath: '/pipeline-monitor/downstream'
+      preLoaderRoute: typeof AuthenticatedPipelineMonitorDownstreamRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pipeline-monitor/recon-jobs': {
+      id: '/_authenticated/pipeline-monitor/recon-jobs'
+      path: '/pipeline-monitor/recon-jobs'
+      fullPath: '/pipeline-monitor/recon-jobs'
+      preLoaderRoute: typeof AuthenticatedPipelineMonitorReconJobsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pipeline-monitor/upstream': {
+      id: '/_authenticated/pipeline-monitor/upstream'
+      path: '/pipeline-monitor/upstream'
+      fullPath: '/pipeline-monitor/upstream'
+      preLoaderRoute: typeof AuthenticatedPipelineMonitorUpstreamRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reconciliation/': {
       id: '/_authenticated/reconciliation/'
       path: '/reconciliation'
@@ -770,11 +876,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReconciliationIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/reconciliation/bills': {
+      id: '/_authenticated/reconciliation/bills'
+      path: '/reconciliation/bills'
+      fullPath: '/reconciliation/bills'
+      preLoaderRoute: typeof AuthenticatedReconciliationBillsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reconciliation/exceptions': {
       id: '/_authenticated/reconciliation/exceptions'
       path: '/reconciliation/exceptions'
       fullPath: '/reconciliation/exceptions'
       preLoaderRoute: typeof AuthenticatedReconciliationExceptionsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/reconciliation/reports': {
+      id: '/_authenticated/reconciliation/reports'
+      path: '/reconciliation/reports'
+      fullPath: '/reconciliation/reports'
+      preLoaderRoute: typeof AuthenticatedReconciliationReportsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/reconciliation/vouchers': {
@@ -873,13 +993,19 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnalyticsInventoryRoute: typeof AuthenticatedAnalyticsInventoryRoute
   AuthenticatedAnalyticsSalesAdsRoute: typeof AuthenticatedAnalyticsSalesAdsRoute
   AuthenticatedConfigCenterConnectorsRoute: typeof AuthenticatedConfigCenterConnectorsRoute
+  AuthenticatedConfigCenterReconRulesRoute: typeof AuthenticatedConfigCenterReconRulesRoute
   AuthenticatedConfigCenterRulesRoute: typeof AuthenticatedConfigCenterRulesRoute
   AuthenticatedConfigCenterSkuBomRoute: typeof AuthenticatedConfigCenterSkuBomRoute
   AuthenticatedDataGovernanceDictionaryRoute: typeof AuthenticatedDataGovernanceDictionaryRoute
   AuthenticatedDataGovernanceLineageRoute: typeof AuthenticatedDataGovernanceLineageRoute
   AuthenticatedDataGovernanceMetricsRoute: typeof AuthenticatedDataGovernanceMetricsRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedPipelineMonitorDownstreamRoute: typeof AuthenticatedPipelineMonitorDownstreamRoute
+  AuthenticatedPipelineMonitorReconJobsRoute: typeof AuthenticatedPipelineMonitorReconJobsRoute
+  AuthenticatedPipelineMonitorUpstreamRoute: typeof AuthenticatedPipelineMonitorUpstreamRoute
+  AuthenticatedReconciliationBillsRoute: typeof AuthenticatedReconciliationBillsRoute
   AuthenticatedReconciliationExceptionsRoute: typeof AuthenticatedReconciliationExceptionsRoute
+  AuthenticatedReconciliationReportsRoute: typeof AuthenticatedReconciliationReportsRoute
   AuthenticatedReconciliationVouchersRoute: typeof AuthenticatedReconciliationVouchersRoute
   AuthenticatedAiCopilotIndexRoute: typeof AuthenticatedAiCopilotIndexRoute
   AuthenticatedAppsIndexRoute: typeof AuthenticatedAppsIndexRoute
@@ -902,6 +1028,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnalyticsSalesAdsRoute: AuthenticatedAnalyticsSalesAdsRoute,
   AuthenticatedConfigCenterConnectorsRoute:
     AuthenticatedConfigCenterConnectorsRoute,
+  AuthenticatedConfigCenterReconRulesRoute:
+    AuthenticatedConfigCenterReconRulesRoute,
   AuthenticatedConfigCenterRulesRoute: AuthenticatedConfigCenterRulesRoute,
   AuthenticatedConfigCenterSkuBomRoute: AuthenticatedConfigCenterSkuBomRoute,
   AuthenticatedDataGovernanceDictionaryRoute:
@@ -911,8 +1039,17 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDataGovernanceMetricsRoute:
     AuthenticatedDataGovernanceMetricsRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedPipelineMonitorDownstreamRoute:
+    AuthenticatedPipelineMonitorDownstreamRoute,
+  AuthenticatedPipelineMonitorReconJobsRoute:
+    AuthenticatedPipelineMonitorReconJobsRoute,
+  AuthenticatedPipelineMonitorUpstreamRoute:
+    AuthenticatedPipelineMonitorUpstreamRoute,
+  AuthenticatedReconciliationBillsRoute: AuthenticatedReconciliationBillsRoute,
   AuthenticatedReconciliationExceptionsRoute:
     AuthenticatedReconciliationExceptionsRoute,
+  AuthenticatedReconciliationReportsRoute:
+    AuthenticatedReconciliationReportsRoute,
   AuthenticatedReconciliationVouchersRoute:
     AuthenticatedReconciliationVouchersRoute,
   AuthenticatedAiCopilotIndexRoute: AuthenticatedAiCopilotIndexRoute,

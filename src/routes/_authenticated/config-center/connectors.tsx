@@ -9,8 +9,14 @@ import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { ConnectorsTab } from '@/features/config-center/components/connectors-tab'
 import {
-  INITIAL_CONNECTORS,
-  type ConnectorItem,
+  INITIAL_AD_PLATFORM_CONNECTORS,
+  INITIAL_ECOMMERCE_CONNECTORS,
+  INITIAL_ERP_MID_CONNECTORS,
+  INITIAL_PAYMENT_BANK_CONNECTORS,
+  type AdPlatformConnector,
+  type EcommercePlatformConnector,
+  type ErpMidPlatformConnector,
+  type PaymentBankConnector,
 } from '@/features/config-center/data'
 
 export const Route = createFileRoute(
@@ -20,23 +26,34 @@ export const Route = createFileRoute(
 })
 
 function ConfigCenterConnectorsPage() {
-  const [connectors, setConnectors] =
-    useState<ConnectorItem[]>(INITIAL_CONNECTORS)
+  const [ecommerceList, setEcommerceList] = useState<
+    EcommercePlatformConnector[]
+  >(INITIAL_ECOMMERCE_CONNECTORS)
+  const [paymentBankList, setPaymentBankList] = useState<
+    PaymentBankConnector[]
+  >(INITIAL_PAYMENT_BANK_CONNECTORS)
+  const [erpMidList, setErpMidList] = useState<ErpMidPlatformConnector[]>(
+    INITIAL_ERP_MID_CONNECTORS
+  )
+  const [adPlatformList, setAdPlatformList] = useState<AdPlatformConnector[]>(
+    INITIAL_AD_PLATFORM_CONNECTORS
+  )
 
-  const enabledCount = connectors.filter((c) => c.enabled).length
-  const warningCount = connectors.filter((c) => c.status === 'warning').length
-
-  const handleToggleConnector = (id: string, enabled: boolean) => {
-    setConnectors((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, enabled } : item))
-    )
-  }
-
-  const handleUpdateConnector = (updated: ConnectorItem) => {
-    setConnectors((prev) =>
-      prev.map((item) => (item.id === updated.id ? updated : item))
-    )
-  }
+  const totalCount =
+    ecommerceList.length +
+    paymentBankList.length +
+    erpMidList.length +
+    adPlatformList.length
+  const enabledCount =
+    ecommerceList.filter((i) => i.enabled).length +
+    paymentBankList.filter((i) => i.enabled).length +
+    erpMidList.filter((i) => i.enabled).length +
+    adPlatformList.filter((i) => i.enabled).length
+  const warningCount =
+    ecommerceList.filter((i) => i.status === 'warning').length +
+    paymentBankList.filter((i) => i.status === 'warning').length +
+    erpMidList.filter((i) => i.status === 'warning').length +
+    adPlatformList.filter((i) => i.status === 'warning').length
 
   return (
     <>
@@ -52,10 +69,10 @@ function ConfigCenterConnectorsPage() {
       <Main className='flex flex-1 flex-col gap-6'>
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
-            <h1 className='text-2xl font-bold tracking-tight'>渠道连接器</h1>
+            <h1 className='text-2xl font-bold tracking-tight'>外部系统接入</h1>
             <p className='mt-1 text-sm text-muted-foreground'>
-              管理 3P / DSV / DI / DTC 平台及内部 ERP、海外仓 WMS
-              的数据接入凭据、同步频率与增量滑动窗口
+              按业务类型分标签管理电商平台、支付与银行、ERP
+              与中台及广告平台的差异化接入凭据、科目映射与归因参数
             </p>
           </div>
           <div className='flex flex-wrap items-center gap-2'>
@@ -63,23 +80,44 @@ function ConfigCenterConnectorsPage() {
               variant='outline'
               className='px-3 py-1 text-xs font-normal tabular-nums'
             >
-              已启用 {enabledCount} / {connectors.length}
+              已启用 {enabledCount} / {totalCount}
             </Badge>
             {warningCount > 0 && (
               <Badge
                 variant='outline'
                 className='border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-700 tabular-nums dark:text-amber-300'
               >
-                {warningCount} 个字段变更告警
+                {warningCount} 个解析告警
               </Badge>
             )}
           </div>
         </div>
 
         <ConnectorsTab
-          connectors={connectors}
-          onToggleConnector={handleToggleConnector}
-          onUpdateConnector={handleUpdateConnector}
+          ecommerceList={ecommerceList}
+          paymentBankList={paymentBankList}
+          erpMidList={erpMidList}
+          adPlatformList={adPlatformList}
+          onUpdateEcommerce={(updated) =>
+            setEcommerceList((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item))
+            )
+          }
+          onUpdatePaymentBank={(updated) =>
+            setPaymentBankList((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item))
+            )
+          }
+          onUpdateErpMid={(updated) =>
+            setErpMidList((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item))
+            )
+          }
+          onUpdateAdPlatform={(updated) =>
+            setAdPlatformList((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item))
+            )
+          }
         />
       </Main>
     </>
