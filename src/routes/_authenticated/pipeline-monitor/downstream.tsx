@@ -217,7 +217,7 @@ function DownstreamMonitorPage() {
             variant='outline'
             size='sm'
             className='gap-1.5'
-            onClick={() => toast.info('已同步金蝶云星空 ERP 回执与 BI 快照状态')}
+            onClick={() => toast.info('已同步财务 ERP 异步回执与 BI 快照状态')}
           >
             <RefreshCw className='h-3.5 w-3.5' />
             刷新回执状态

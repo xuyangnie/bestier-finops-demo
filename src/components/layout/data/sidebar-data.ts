@@ -84,7 +84,7 @@ export const sidebarData: SidebarData = {
               badge: '3',
             },
             {
-              title: 'AI 自动凭证',
+              title: '凭证中心',
               url: '/reconciliation/vouchers',
             },
             {

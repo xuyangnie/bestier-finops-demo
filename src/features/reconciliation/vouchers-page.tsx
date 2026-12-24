@@ -1,199 +1,614 @@
 ﻿import { useMemo, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import {
-  AlertTriangle,
-  Bot,
-  CheckCircle2,
+  Building2,
+  CalendarCheck2,
   ClipboardCheck,
-  Eye,
-  MoreHorizontal,
-  Search as SearchIcon,
-  Send,
-  ShieldAlert,
-  Sparkles,
-  Wrench,
+  FileSpreadsheet,
+  GitCompareArrows,
+  Layers,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { Textarea } from '@/components/ui/textarea'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { INITIAL_VOUCHERS, type VoucherDraft } from './data'
+import { MonthEndSheet } from './components/month-end-sheet'
 import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
+import { VoucherAdjustments } from './components/voucher-adjustments'
+import { VoucherLedger } from './components/voucher-ledger'
+import { VoucherWorkbench } from './components/voucher-workbench'
 import {
-  formatRmb,
-  formatUsd,
-  getChannelBadgeClass,
-  getVoucherStatusMeta,
-} from './utils'
+  CURRENT_LEDGER_CONTEXT,
+  DEMO_VOUCHER_DATES,
+  buildInitialAdjustments,
+  buildInitialLedgerVouchers,
+  buildInitialWorkbenchBatches,
+  type AdjustmentCase,
+  type DemoAsOfDate,
+  type LedgerVoucher,
+  type RefundBatchItem,
+  type RefundScenarioMode,
+  type VoucherCenterTab,
+  type WorkbenchBatch,
+} from './voucher-center-data'
+
+function resolveDemoAsOfDate(date: Date): DemoAsOfDate {
+  const ymd = formatYmd(date)
+  if (ymd >= '2026-02-20') return '2026-02-20'
+  if (ymd === '2026-02-19') return '2026-02-19'
+  return '2026-02-18'
+}
 
 export function VouchersPage() {
-  const [vouchers, setVouchers] = useState<VoucherDraft[]>(INITIAL_VOUCHERS)
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
-  const [voucherFilter, setVoucherFilter] = useState<
-    'all' | 'pending' | 'posted'
-  >('all')
-  const [voucherSearch, setVoucherSearch] = useState('')
+  const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState<VoucherCenterTab>('workbench')
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date(2026, 1, 18))
+  const [monthEndOpen, setMonthEndOpen] = useState(false)
+
+  const asOfDate = useMemo(
+    () => resolveDemoAsOfDate(selectedDate),
+    [selectedDate]
+  )
+
+  // State keyed by demo date so switching 02-18 / 02-19 / 02-20 cleanly shows 3-day evolution
+  const [batchesByDate, setBatchesByDate] = useState<
+    Record<DemoAsOfDate, WorkbenchBatch[]>
+  >(() => ({
+    '2026-02-18': buildInitialWorkbenchBatches('2026-02-18'),
+    '2026-02-19': buildInitialWorkbenchBatches('2026-02-19'),
+    '2026-02-20': buildInitialWorkbenchBatches('2026-02-20'),
+  }))
+
+  const [vouchersByDate, setVouchersByDate] = useState<
+    Record<DemoAsOfDate, LedgerVoucher[]>
+  >(() => ({
+    '2026-02-18': buildInitialLedgerVouchers('2026-02-18'),
+    '2026-02-19': buildInitialLedgerVouchers('2026-02-19'),
+    '2026-02-20': buildInitialLedgerVouchers('2026-02-20'),
+  }))
+
+  const [adjustmentsByDate, setAdjustmentsByDate] = useState<
+    Record<DemoAsOfDate, AdjustmentCase[]>
+  >(() => ({
+    '2026-02-18': buildInitialAdjustments('2026-02-18'),
+    '2026-02-19': buildInitialAdjustments('2026-02-19'),
+    '2026-02-20': buildInitialAdjustments('2026-02-20'),
+  }))
+
+  const [generatedMapByDate, setGeneratedMapByDate] = useState<
+    Record<DemoAsOfDate, Record<string, string>>
+  >({
+    '2026-02-18': {
+      'bat-amz-l01': 'vch-l01-day1',
+      'bat-amz-s01': 'vch-s01-day1',
+    },
+    '2026-02-19': {
+      'bat-amz-l01': 'vch-l01-day1',
+      'bat-amz-s01': 'vch-s01-day1',
+    },
+    '2026-02-20': {
+      'bat-amz-l01': 'vch-l01-day1',
+      'bat-amz-s01': 'vch-s01-day1',
+    },
+  })
+
+  const [generatedItemMapByDate, setGeneratedItemMapByDate] = useState<
+    Record<DemoAsOfDate, Record<string, string>>
+  >({
+    '2026-02-18': {},
+    '2026-02-19': {},
+    '2026-02-20': {},
+  })
+
+  const [refundScenario, setRefundScenario] =
+    useState<RefundScenarioMode>('default_2of2')
+
   const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(
     null
   )
-  const [adjustNote, setAdjustNote] = useState('')
+  const [ledgerFilterOverride, setLedgerFilterOverride] = useState<
+    'all' | 'pending_review' | 'delivery_issue' | 'posted' | undefined
+  >(undefined)
 
-  const selectedVoucher = useMemo(
-    () => vouchers.find((item) => item.id === selectedVoucherId) ?? null,
-    [vouchers, selectedVoucherId]
-  )
+  const batches = batchesByDate[asOfDate]
+  const vouchers = vouchersByDate[asOfDate]
+  const adjustments = adjustmentsByDate[asOfDate]
+  const generatedBatchVoucherMap = generatedMapByDate[asOfDate]
+  const generatedItemVoucherMap = generatedItemMapByDate[asOfDate]
 
-  const dateScopedVouchers = useMemo(() => {
-    if (!selectedDate) return vouchers
-    const ymd = formatYmd(selectedDate)
-    return vouchers.filter((v) => v.postingDate === ymd)
-  }, [vouchers, selectedDate])
-
-  const pendingVoucherCount = useMemo(
-    () => dateScopedVouchers.filter((v) => v.status !== 'posted').length,
-    [dateScopedVouchers]
-  )
-
-  const highConfidencePendingCount = useMemo(
+  // Dynamic counts for tabs & month-end badge
+  const pendingWorkbenchCount = useMemo(
     () =>
-      dateScopedVouchers.filter(
+      batches.filter((b) => {
+        if (b.refundItems) {
+          const items =
+            refundScenario === 'default_2of2'
+              ? b.refundItems
+              : (b.refundControlItems ?? [])
+          const allDone = items.every(
+            (i) =>
+              Boolean(
+                generatedItemVoucherMap[`${b.id}:${refundScenario}:${i.id}`]
+              )
+          )
+          return !allDone
+        }
+        return !generatedBatchVoucherMap[b.id] && !b.generatedVoucherId
+      }).length,
+    [batches, generatedBatchVoucherMap, generatedItemVoucherMap, refundScenario]
+  )
+
+  const ledgerActionableCount = useMemo(
+    () =>
+      vouchers.filter(
         (v) =>
-          v.status === 'pending_review' &&
-          v.aiConfidence >= 95 &&
-          !v.hasUnresolvedException
+          v.deliveryStatus === '结果未知' ||
+          v.deliveryStatus === '失败' ||
+          v.platformStatus === '草稿' ||
+          v.platformStatus === '待审核'
       ).length,
-    [dateScopedVouchers]
+    [vouchers]
   )
 
-  const blockedHighConfidenceVouchers = useMemo(
-    () =>
-      dateScopedVouchers.filter(
-        (v) =>
-          v.status === 'pending_review' &&
-          v.aiConfidence >= 95 &&
-          Boolean(v.hasUnresolvedException)
-      ),
-    [dateScopedVouchers]
+  const openAdjustmentsCount = useMemo(
+    () => adjustments.filter((a) => a.status !== '已关闭').length,
+    [adjustments]
   )
 
-  const filteredVouchers = useMemo(() => {
-    return dateScopedVouchers.filter((item) => {
-      if (voucherFilter === 'posted' && item.status !== 'posted') return false
-      if (voucherFilter === 'pending' && item.status === 'posted') return false
-      if (voucherSearch.trim()) {
-        const q = voucherSearch.toLowerCase()
-        return (
-          item.voucherNo.toLowerCase().includes(q) ||
-          item.sourceDocNo.toLowerCase().includes(q) ||
-          item.channelName.toLowerCase().includes(q) ||
-          item.summary.toLowerCase().includes(q)
-        )
-      }
-      return true
-    })
-  }, [dateScopedVouchers, voucherFilter, voucherSearch])
+  const monthEndAlertCount =
+    pendingWorkbenchCount + ledgerActionableCount + openAdjustmentsCount
 
-  const handlePostVoucher = (voucher: VoucherDraft) => {
-    if (voucher.hasUnresolvedException) {
-      toast.error(`凭证 ${voucher.voucherNo} 存在未闭环关联差异，禁止过账`, {
-        description: `请先在「对账差异」页闭环 ${voucher.relatedExceptionNo ?? voucher.sourceDocNo} 后，再执行审核过账。`,
+  const handleGenerateDraft = (batch: WorkbenchBatch) => {
+    const existingId =
+      generatedBatchVoucherMap[batch.id] ?? batch.generatedVoucherId
+    if (existingId) {
+      toast.info('幂等防重：该批次已生成凭证草稿，已为你定位到已有草稿', {
+        description: `批次 ${batch.batchNo} 不可重复入账。`,
       })
-      return
-    }
-    setVouchers((prev) =>
-      prev.map((v) => (v.id === voucher.id ? { ...v, status: 'posted' } : v))
-    )
-    toast.success(`凭证 ${voucher.voucherNo} 已审核过账`, {
-      description: `关联单据 ${voucher.sourceDocNo}，借贷平衡 ${formatUsd(voucher.totalDebitUsd)}（${formatRmb(voucher.totalDebitUsd)}）`,
-    })
-  }
-
-  const handleMarkManualAdjust = (voucher: VoucherDraft) => {
-    const reason =
-      adjustNote.trim() || '财务复核标记：需核对原始附件并人工调整分录科目'
-    setVouchers((prev) =>
-      prev.map((v) =>
-        v.id === voucher.id
-          ? { ...v, status: 'manual_adjust', adjustReason: reason }
-          : v
-      )
-    )
-    setAdjustNote('')
-    toast.info(`凭证 ${voucher.voucherNo} 已标记为待人工调整`, {
-      description: reason,
-    })
-  }
-
-  const handleBatchPostHighConfidence = () => {
-    const eligibleVouchers = vouchers.filter(
-      (v) =>
-        v.status === 'pending_review' &&
-        v.aiConfidence >= 95 &&
-        !v.hasUnresolvedException
-    )
-    const skippedVouchers = vouchers.filter(
-      (v) =>
-        v.status === 'pending_review' &&
-        v.aiConfidence >= 95 &&
-        Boolean(v.hasUnresolvedException)
-    )
-
-    if (eligibleVouchers.length === 0) {
-      if (skippedVouchers.length > 0) {
-        toast.warning('无可批量过账的高置信度凭证', {
-          description: `已跳过 ${skippedVouchers.length} 笔存在未闭环关联差异的凭证（${skippedVouchers.map((v) => v.voucherNo).join('、')}），请先闭环差异。`,
-        })
-      }
+      setActiveTab('ledger')
+      setSelectedVoucherId(existingId)
       return
     }
 
-    const eligibleIds = new Set(eligibleVouchers.map((v) => v.id))
-    setVouchers((prev) =>
-      prev.map((v) => (eligibleIds.has(v.id) ? { ...v, status: 'posted' } : v))
+    if (
+      batch.counts.normalCount + batch.counts.diffCount === 0
+    ) {
+      toast.error(`批次 ${batch.batchNo} 当前全部待核实，暂不可生成草稿`)
+      return
+    }
+
+    const newId = `vch-gen-${batch.id}-${Date.now().toString().slice(-4)}`
+    const newVoucherNo = `VCH-${batch.bizDate.replace(/-/g, '')}-${String(
+      vouchers.length + 10
+    ).padStart(3, '0')}`
+    const totalDebit = batch.previewEntries.reduce(
+      (sum, line) => sum + line.debitUsd,
+      0
+    )
+    const totalCredit = batch.previewEntries.reduce(
+      (sum, line) => sum + line.creditUsd,
+      0
     )
 
-    const skippedTip =
-      skippedVouchers.length > 0
-        ? `；已自动跳过 ${skippedVouchers.length} 笔存在未闭环差异的凭证（${skippedVouchers.map((v) => v.voucherNo).join('、')}），仅保留复核草稿。`
-        : '。'
+    const newVoucher: LedgerVoucher = {
+      id: newId,
+      voucherNo: newVoucherNo,
+      bizDate: batch.bizDate,
+      postingDate: batch.bizDate,
+      period: '2026-02',
+      entity: batch.entity,
+      ledgerBook: batch.ledgerBook,
+      channel: batch.channel,
+      channelMode: batch.channelMode,
+      voucherType:
+        batch.bizType === '销售'
+          ? '销售汇总'
+          : batch.bizType === '结算回款'
+            ? '结算回款'
+            : batch.diffDetail?.direction.includes('多收')
+              ? '回款核销（长款暂收）'
+              : '回款核销（短款实收）',
+      summary: batch.previewSummary,
+      currency: 'USD',
+      totalDebitUsd: totalDebit,
+      totalCreditUsd: totalCredit,
+      exchangeRate: batch.exchangeRate,
+      rateSource: batch.rateSource,
+      ruleVersion: batch.ruleVersion,
+      platformStatus: '草稿',
+      deliveryStatus: '未推送',
+      erpPostingStatus: '未确认',
+      periodStatus: '开放',
+      sourceBatchNo: batch.batchNo,
+      sourceDocRefs: [batch.batchNo, ...(batch.linkedSettlementId ? [batch.linkedSettlementId] : [])],
+      relatedExceptionNo: batch.diffDetail?.exceptionNo,
+      diffStatus: batch.diffDetail
+        ? batch.diffDetail.direction.includes('争议')
+          ? '申诉中'
+          : '待查'
+        : undefined,
+      openDiffAmountUsd: batch.diffDetail
+        ? Math.abs(batch.diffDetail.diffAmountUsd)
+        : undefined,
+      openDiffDirection: batch.diffDetail
+        ? batch.diffDetail.direction.includes('多收')
+          ? '多收暂收'
+          : batch.diffDetail.direction.includes('争议')
+            ? '争议扣款'
+            : '剩余应收'
+        : undefined,
+      entries: batch.previewEntries,
+      evidences: [
+        {
+          id: `ev-${newId}-1`,
+          type: '订单清单',
+          name: `${batch.batchNo}-source-list.csv（${batch.sourceCount} 笔）`,
+          refNo: batch.batchNo,
+          status: '齐备',
+        },
+      ],
+      flowLogs: [
+        {
+          id: `fl-${newId}-1`,
+          time: `${asOfDate} 14:05:12`,
+          actor: '财务数据 PM',
+          action: '生成凭证草稿',
+          detail: `由工作台批次 ${batch.batchNo} 生成（规则 ${batch.ruleVersion}），待平台审核后方可推送 ERP`,
+        },
+      ],
+      sourceSamples: batch.sourceSamples,
+    }
+
+    setVouchersByDate((prev) => ({
+      ...prev,
+      [asOfDate]: [newVoucher, ...prev[asOfDate]],
+    }))
+    setGeneratedMapByDate((prev) => ({
+      ...prev,
+      [asOfDate]: {
+        ...prev[asOfDate],
+        [batch.id]: newId,
+      },
+    }))
+    setBatchesByDate((prev) => ({
+      ...prev,
+      [asOfDate]: prev[asOfDate].map((item) =>
+        item.id === batch.id ? { ...item, generatedVoucherId: newId } : item
+      ),
+    }))
+
+    toast.success(`已生成凭证草稿 ${newVoucherNo}`, {
+      description:
+        '已通过事实依据、借贷平衡与期间校验；请前往「凭证台账」完成平台审核与异步推送。',
+    })
+  }
+
+  const handleGenerateRefundItems = (
+    batch: WorkbenchBatch,
+    items: RefundBatchItem[],
+    scenario: RefundScenarioMode
+  ) => {
+    const freshItems = items.filter(
+      (item) =>
+        !generatedItemVoucherMap[`${batch.id}:${scenario}:${item.id}`] &&
+        (item.judgment === '正常制证' || item.judgment === '差异制证')
+    )
+
+    if (freshItems.length === 0) {
+      toast.info('幂等防重：所选退款明细已全部生成草稿，不会重复生成')
+      return
+    }
+
+    const createdVouchers: LedgerVoucher[] = []
+    const itemMapUpdates: Record<string, string> = {}
+
+    freshItems.forEach((item, idx) => {
+      const newId = `vch-ref-${scenario}-${item.id}-${Date.now().toString().slice(-4)}-${idx}`
+      const newVoucherNo = `VCH-20260218-${item.refundTxNo}${scenario === 'control_1of2' ? 'C' : ''}`
+      const totalDebit = item.entries.reduce((s, l) => s + l.debitUsd, 0)
+      const totalCredit = item.entries.reduce((s, l) => s + l.creditUsd, 0)
+
+      itemMapUpdates[`${batch.id}:${scenario}:${item.id}`] = newId
+
+      createdVouchers.push({
+        id: newId,
+        voucherNo: newVoucherNo,
+        bizDate: batch.bizDate,
+        postingDate: batch.bizDate,
+        period: '2026-02',
+        entity: batch.entity,
+        ledgerBook: batch.ledgerBook,
+        channel: batch.channel,
+        channelMode: batch.channelMode,
+        voucherType:
+          item.judgment === '差异制证' ? '退款暂挂（待找原单）' : '销售退款',
+        summary:
+          item.judgment === '差异制证'
+            ? `Amazon US 退款 ${item.refundTxNo} 暂挂待找原单（已核实扣款 $${totalDebit}，保留差异跟踪）`
+            : `Amazon US 正常退款 ${item.refundTxNo}（关联原单 ${item.originalOrderNo ?? '已补齐'}，$${totalDebit}）`,
+        currency: 'USD',
+        totalDebitUsd: totalDebit,
+        totalCreditUsd: totalCredit,
+        exchangeRate: batch.exchangeRate,
+        rateSource: batch.rateSource,
+        ruleVersion: batch.ruleVersion,
+        platformStatus: '草稿',
+        deliveryStatus: '未推送',
+        erpPostingStatus: '未确认',
+        periodStatus: '开放',
+        sourceBatchNo: batch.batchNo,
+        sourceDocRefs: [
+          batch.batchNo,
+          item.refundTxNo,
+          ...(item.originalOrderNo ? [item.originalOrderNo] : []),
+        ],
+        relatedExceptionNo: item.diffNo,
+        diffStatus: item.judgment === '差异制证' ? '待查' : undefined,
+        openDiffAmountUsd: item.judgment === '差异制证' ? totalDebit : undefined,
+        openDiffDirection:
+          item.judgment === '差异制证' ? '争议扣款' : undefined,
+        entries: item.entries,
+        evidences: [
+          {
+            id: `ev-${newId}-1`,
+            type: '平台结算单',
+            name: `Amazon-Refund-${item.refundTxNo}.csv`,
+            refNo: item.refundTxNo,
+            status: '齐备',
+          },
+        ],
+        flowLogs: [
+          {
+            id: `fl-${newId}-1`,
+            time: `${asOfDate} 14:20:00`,
+            actor: '财务数据 PM',
+            action: '生成退款草稿',
+            detail: `由 ${batch.batchNo} 明细 ${item.refundTxNo}（${item.judgment}）独立生成，不重复扣减渠道款项`,
+          },
+        ],
+        sourceSamples: [
+          {
+            orderNo: item.originalOrderNo ?? '（未找到原单）',
+            platformTxNo: item.refundTxNo,
+            sku: item.sku,
+            amountUsd: totalDebit,
+            status: item.originalOrderNo ? '正常' : '缺失原单',
+          },
+        ],
+      })
+    })
+
+    setVouchersByDate((prev) => ({
+      ...prev,
+      [asOfDate]: [...createdVouchers, ...prev[asOfDate]],
+    }))
+    setGeneratedItemMapByDate((prev) => ({
+      ...prev,
+      [asOfDate]: {
+        ...prev[asOfDate],
+        ...itemMapUpdates,
+      },
+    }))
 
     toast.success(
-      `已批量过账 ${eligibleVouchers.length} 笔无未闭环差异的高置信度凭证`,
+      `已生成 ${createdVouchers.length} 张退款凭证草稿（${createdVouchers.map((v) => v.voucherNo).join('、')}）`,
       {
-        description: `过账单据：${eligibleVouchers.map((v) => v.sourceDocNo).join('、')}，均通过借贷平衡与账期汇率校验（1 USD = 7.20 RMB）${skippedTip}`,
+        description:
+          '各笔分别关联独立退款来源；如有暂挂差异单，推送 ERP 后仍不自动关闭差异。',
       }
     )
+  }
+
+  const handleViewVoucher = (voucherId: string) => {
+    setActiveTab('ledger')
+    setSelectedVoucherId(voucherId)
+  }
+
+  const handleJumpToVoucherByNo = (voucherNo: string) => {
+    const found = vouchers.find((v) => v.voucherNo === voucherNo)
+    setActiveTab('ledger')
+    if (found) {
+      setSelectedVoucherId(found.id)
+    } else {
+      toast.info(`未在当前日期快照中找到 ${voucherNo}，可切换至 02-19 / 02-20 查看后续凭证`)
+    }
+  }
+
+  const handleUpdateVoucher = (
+    id: string,
+    updater: (v: LedgerVoucher) => LedgerVoucher
+  ) => {
+    setVouchersByDate((prev) => ({
+      ...prev,
+      [asOfDate]: prev[asOfDate].map((v) => (v.id === id ? updater(v) : v)),
+    }))
+  }
+
+  const handleInitiateAdjustment = (voucher: LedgerVoucher) => {
+    const existing = adjustments.find(
+      (a) => a.originalVoucherNo === voucher.voucherNo
+    )
+    if (existing) {
+      setSelectedVoucherId(null)
+      setActiveTab('adjustments')
+      toast.info(`已为你定位到关联调整单 ${existing.adjustmentNo}`)
+      return
+    }
+
+    const newAdj: AdjustmentCase = {
+      id: `adj-new-${Date.now().toString().slice(-4)}`,
+      adjustmentNo: `ADJ-202602-${String(adjustments.length + 10).padStart(3, '0')}`,
+      category: voucher.periodStatus === '关闭' ? '跨期补记' : '重复冲销',
+      originalVoucherNo: voucher.voucherNo,
+      originalPeriod: voucher.period,
+      originalPeriodStatus: voucher.periodStatus,
+      targetPeriod: CURRENT_LEDGER_CONTEXT.period,
+      channel: voucher.channel,
+      reason: `由台账凭证 ${voucher.voucherNo} 发起更正申请（保留原凭证不覆盖）`,
+      proposedAction:
+        voucher.periodStatus === '关闭' ? '本期补记差额' : '反向冲销重做',
+      originalAmountUsd: voucher.totalDebitUsd,
+      revisedAmountUsd: 0,
+      deltaAmountUsd: -voucher.totalDebitUsd,
+      direction: '冲销费用',
+      status: '待审批',
+      owner: '财务主管 · 王琳',
+      evidenceSummary: `关联原凭证 ${voucher.voucherNo}（${voucher.officialVoucherNo ?? voucher.erpVoucherId ?? '未记账'}）`,
+      approvalRequirement: '需财务主管审批通过后生成更正草稿，再走台账复核与推送',
+      linkedVoucherNos: [voucher.voucherNo],
+      originalEntries: voucher.entries,
+      proposedEntries: voucher.entries.map((line, idx) => ({
+        ...line,
+        id: `rev-${idx}-${line.id}`,
+        summary: `冲销：${line.summary}`,
+        debitUsd: line.creditUsd,
+        creditUsd: line.debitUsd,
+        baseCurrencyDebit: line.baseCurrencyCredit,
+        baseCurrencyCredit: line.baseCurrencyDebit,
+      })),
+      timeline: [
+        {
+          date: asOfDate,
+          stage: '由台账发起更正申请',
+          voucherNo: voucher.voucherNo,
+          note: '禁止直接改写原凭证，待审批后生成独立更正草稿',
+        },
+      ],
+    }
+
+    setAdjustmentsByDate((prev) => ({
+      ...prev,
+      [asOfDate]: [newAdj, ...prev[asOfDate]],
+    }))
+    setSelectedVoucherId(null)
+    setActiveTab('adjustments')
+    toast.success(`已发起调整单 ${newAdj.adjustmentNo}`, {
+      description: '保留原凭证不覆盖，请在「调整与冲销」中查看分录对比并审批。',
+    })
+  }
+
+  const handleApproveAndCreateDraft = (adj: AdjustmentCase) => {
+    const newId = `vch-adj-${adj.id}-${Date.now().toString().slice(-4)}`
+    const newVoucherNo = `VCH-202602-ADJ${String(vouchers.length + 1).padStart(2, '0')}`
+    const totalDebit = adj.proposedEntries.reduce(
+      (sum, line) => sum + line.debitUsd,
+      0
+    )
+    const totalCredit = adj.proposedEntries.reduce(
+      (sum, line) => sum + line.creditUsd,
+      0
+    )
+
+    const newVoucher: LedgerVoucher = {
+      id: newId,
+      voucherNo: newVoucherNo,
+      bizDate: asOfDate,
+      postingDate: asOfDate,
+      period: adj.targetPeriod,
+      entity: CURRENT_LEDGER_CONTEXT.entity,
+      ledgerBook: '美国电商主账套',
+      channel: adj.channel,
+      channelMode: '3P',
+      voucherType:
+        adj.category === '跨期补记' ? '跨期补记调整' : '重复入账冲销',
+      summary: `${adj.proposedAction}（关联原凭证 ${adj.originalVoucherNo} · ${adj.adjustmentNo}）`,
+      currency: 'USD',
+      totalDebitUsd: totalDebit,
+      totalCreditUsd: totalCredit,
+      exchangeRate: 1.0,
+      rateSource: 'USD 本位币（1:1）',
+      ruleVersion: 'RULE-ADJ-v1.0',
+      platformStatus: '草稿',
+      deliveryStatus: '未推送',
+      erpPostingStatus: '未确认',
+      periodStatus: '开放',
+      sourceBatchNo: adj.adjustmentNo,
+      sourceDocRefs: [adj.adjustmentNo, adj.originalVoucherNo],
+      relatedOriginalVoucherNo: adj.originalVoucherNo,
+      relatedAdjustmentId: adj.id,
+      entries: adj.proposedEntries,
+      evidences: [
+        {
+          id: `ev-adj-${newId}`,
+          type: '审核依据',
+          name: `${adj.adjustmentNo} 财务审批记录与修订依据`,
+          refNo: adj.adjustmentNo,
+          status: '齐备',
+        },
+      ],
+      flowLogs: [
+        {
+          id: `fl-adj-${newId}`,
+          time: `${asOfDate} 15:12:00`,
+          actor: '财务经理 · 审批通过',
+          action: '生成更正凭证草稿',
+          detail: `原期间 ${adj.originalPeriod}（${adj.originalPeriodStatus}），已保留原凭证 ${adj.originalVoucherNo} 不覆盖，在 ${adj.targetPeriod} 生成更正草稿 ${newVoucherNo}`,
+        },
+      ],
+      sourceSamples: [
+        {
+          orderNo: adj.originalVoucherNo,
+          platformTxNo: adj.adjustmentNo,
+          sku: adj.proposedAction,
+          amountUsd: Math.abs(adj.deltaAmountUsd),
+          status: '已关联批次',
+        },
+      ],
+    }
+
+    setVouchersByDate((prev) => ({
+      ...prev,
+      [asOfDate]: [newVoucher, ...prev[asOfDate]],
+    }))
+    setAdjustmentsByDate((prev) => ({
+      ...prev,
+      [asOfDate]: prev[asOfDate].map((item) =>
+        item.id === adj.id
+          ? {
+              ...item,
+              status: '待核实',
+              linkedVoucherNos: [...item.linkedVoucherNos, newVoucherNo],
+              timeline: [
+                ...item.timeline,
+                {
+                  date: asOfDate,
+                  stage: '审批通过并生成更正草稿',
+                  voucherNo: newVoucherNo,
+                  note: '已进入凭证台账待复核与推送 ERP；确认生效后方可关闭调整单',
+                },
+              ],
+            }
+          : item
+      ),
+    }))
+
+    toast.success(`已审批通过并生成更正草稿 ${newVoucherNo}`, {
+      description: '请前往「凭证台账」复核并推送 ERP，确认生效后关闭调整单。',
+    })
+  }
+
+  const handleJumpFromMonthEnd = (
+    tab: VoucherCenterTab,
+    filterHint?: string
+  ) => {
+    setMonthEndOpen(false)
+    setActiveTab(tab)
+    if (tab === 'ledger' && filterHint === 'delivery_issue') {
+      setLedgerFilterOverride('delivery_issue')
+    } else {
+      setLedgerFilterOverride(undefined)
+    }
+  }
+
+  const handleJumpToRecon = (query: string) => {
+    toast.info(`已跳转至「对账中心」，可检索 ${query} 查看三层全链路穿透`)
+    void navigate({ to: '/reconciliation/reports' })
   }
 
   return (
@@ -207,554 +622,167 @@ export function VouchersPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* Page Header */}
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>
-                AI 自动凭证
-              </h1>
-              <ReconDatePicker
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                allLabel='2026-02 整月'
-              />
-              <Badge variant='outline' className='gap-1 font-normal tabular-nums'>
-                <Sparkles className='h-3 w-3 text-primary' />
-                自动匹配率 94.2%
-              </Badge>
+      <Main className='flex flex-1 flex-col gap-5'>
+        {/* Top-Level Page Header with Ledger Context, Date Controls & Month-End Entry */}
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2.5'>
+            <h1 className='text-2xl font-bold tracking-tight'>凭证中心</h1>
+            <Badge
+              variant='outline'
+              className='gap-1.5 font-normal text-muted-foreground'
+            >
+              <Building2 className='h-3.5 w-3.5 text-primary' />
+              {CURRENT_LEDGER_CONTEXT.entity} · 美国电商主账套 (USD)
+            </Badge>
+            <ReconDatePicker
+              selectedDate={selectedDate}
+              onSelectDate={(d) => {
+                if (d) setSelectedDate(d)
+              }}
+              allowClear={false}
+              allLabel='2026-02-18'
+            />
+            <div className='hidden items-center gap-1 rounded-md border bg-muted/30 p-0.5 lg:flex'>
+              {DEMO_VOUCHER_DATES.map((item) => {
+                const active = asOfDate === item.ymd
+                return (
+                  <Button
+                    key={item.ymd}
+                    type='button'
+                    size='sm'
+                    variant={active ? 'secondary' : 'ghost'}
+                    className='h-7 px-2.5 text-xs'
+                    onClick={() => setSelectedDate(item.date)}
+                  >
+                    {item.label}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='gap-1.5'
+            onClick={() => setMonthEndOpen(true)}
+          >
+            <CalendarCheck2 className='h-4 w-4 text-primary' />
+            月结检查
+            {monthEndAlertCount > 0 && (
               <Badge
                 variant='outline'
-                className={
-                  pendingVoucherCount > 0
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 tabular-nums dark:text-amber-300'
-                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 tabular-nums dark:text-emerald-300'
-                }
+                className='ml-0.5 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-700 tabular-nums dark:text-amber-300'
               >
-                {pendingVoucherCount > 0
-                  ? `${pendingVoucherCount} 笔待复核`
-                  : '全部已过账'}
+                {monthEndAlertCount}
               </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              AI 基于已对账结算单与渠道会计政策自动生成借贷平衡凭证草案；点击任意凭证查看分录明细并审核过账（记账汇率
-              1 USD = 7.20 RMB）。
-            </p>
-          </div>
-
-          <div className='flex flex-col items-end gap-1'>
-            <Button
-              size='sm'
-              disabled={highConfidencePendingCount === 0}
-              onClick={handleBatchPostHighConfidence}
-            >
-              <ClipboardCheck className='mr-1.5 h-4 w-4' />
-              批量过账无差异高置信度 ({highConfidencePendingCount})
-            </Button>
-            {blockedHighConfidenceVouchers.length > 0 && (
-              <span className='text-xs text-amber-700 dark:text-amber-300'>
-                风控拦截：自动跳过 {blockedHighConfidenceVouchers.length}{' '}
-                笔含未闭环差异凭证
-              </span>
             )}
-          </div>
+          </Button>
         </div>
 
-        {/* Single-Focus Vouchers Table Section */}
-        <div className='space-y-4'>
+        {/* 3 Core Tabs: Workbench | Ledger | Adjustments */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as VoucherCenterTab)}
+          className='flex flex-1 flex-col gap-4'
+        >
           <div className='flex flex-wrap items-center justify-between gap-3'>
-            <div className='relative w-full sm:w-72'>
-              <SearchIcon className='pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground' />
-              <Input
-                placeholder='搜索凭证号 / 关联单据 / 渠道...'
-                value={voucherSearch}
-                onChange={(e) => setVoucherSearch(e.target.value)}
-                className='h-9 pl-8 text-sm'
-              />
-            </div>
-            <div className='flex items-center rounded-md border p-0.5'>
-              {(
-                [
-                  { key: 'all', label: '全部凭证' },
-                  { key: 'pending', label: '待复核' },
-                  { key: 'posted', label: '已过账' },
-                ] as const
-              ).map((tab) => (
-                <Button
-                  key={tab.key}
-                  size='sm'
-                  variant={voucherFilter === tab.key ? 'secondary' : 'ghost'}
-                  className='h-7 px-3 text-xs'
-                  onClick={() => setVoucherFilter(tab.key)}
+            <TabsList>
+              <TabsTrigger value='workbench' className='gap-1.5'>
+                <Layers className='h-3.5 w-3.5' />
+                制证工作台
+                {pendingWorkbenchCount > 0 && (
+                  <Badge
+                    variant='secondary'
+                    className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
+                  >
+                    {pendingWorkbenchCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value='ledger' className='gap-1.5'>
+                <FileSpreadsheet className='h-3.5 w-3.5' />
+                凭证台账
+                <Badge
+                  variant='secondary'
+                  className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
                 >
-                  {tab.label}
-                </Button>
-              ))}
+                  {vouchers.length}
+                </Badge>
+              </TabsTrigger>
+              <TabsTrigger value='adjustments' className='gap-1.5'>
+                <GitCompareArrows className='h-3.5 w-3.5' />
+                调整与冲销
+                {openAdjustmentsCount > 0 && (
+                  <Badge
+                    variant='secondary'
+                    className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
+                  >
+                    {openAdjustmentsCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            <div className='flex items-center gap-2 text-xs text-muted-foreground'>
+              <ClipboardCheck className='h-3.5 w-3.5 text-emerald-600' />
+              <span>
+                口径：{CURRENT_LEDGER_CONTEXT.erpName} · 平台审核与 ERP
+                记账分离，长短款严禁抵消
+              </span>
             </div>
           </div>
 
-          <div className='rounded-md border bg-card'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>凭证号 / 日期</TableHead>
-                  <TableHead>关联单据</TableHead>
-                  <TableHead>渠道模式</TableHead>
-                  <TableHead>AI 匹配置信度</TableHead>
-                  <TableHead className='text-right'>借方总额 (USD)</TableHead>
-                  <TableHead className='text-right'>贷方总额 (USD)</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead className='text-right'>操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredVouchers.map((voucher) => {
-                  const statusMeta = getVoucherStatusMeta(voucher.status)
-                  const isLowConfidence = voucher.aiConfidence < 90
-                  return (
-                    <TableRow
-                      key={voucher.id}
-                      className='cursor-pointer hover:bg-muted/50'
-                      onClick={() => {
-                        setSelectedVoucherId(voucher.id)
-                        setAdjustNote(voucher.adjustReason ?? '')
-                      }}
-                    >
-                      <TableCell>
-                        <div className='font-mono text-sm font-medium'>
-                          {voucher.voucherNo}
-                        </div>
-                        <div className='text-xs text-muted-foreground tabular-nums'>
-                          {voucher.postingDate}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className='flex flex-wrap items-center gap-1.5'>
-                          <span className='font-mono text-sm'>
-                            {voucher.sourceDocNo}
-                          </span>
-                          {voucher.hasUnresolvedException && (
-                            <Badge
-                              variant='outline'
-                              className='border-rose-500/30 bg-rose-500/10 text-[10px] text-rose-700 dark:text-rose-300'
-                            >
-                              未闭环差异 · 禁批量过账
-                            </Badge>
-                          )}
-                          {voucher.bankReceiptStatus && (
-                            <Badge
-                              variant='outline'
-                              className='border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300'
-                            >
-                              {voucher.bankReceiptStatus}
-                            </Badge>
-                          )}
-                        </div>
-                        <div className='max-w-[260px] truncate text-xs text-muted-foreground'>
-                          {voucher.summary}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className='flex items-center gap-1.5'>
-                          <span className='text-sm'>{voucher.channelName}</span>
-                          <Badge
-                            variant='outline'
-                            className={`text-[11px] ${getChannelBadgeClass(voucher.channelMode)}`}
-                          >
-                            {voucher.channelMode}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className='flex items-center gap-2'>
-                          <span
-                            className={`font-mono text-sm font-semibold tabular-nums ${
-                              isLowConfidence
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-emerald-600 dark:text-emerald-400'
-                            }`}
-                          >
-                            {voucher.aiConfidence}%
-                          </span>
-                          {isLowConfidence && (
-                            <Badge
-                              variant='outline'
-                              className='border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300'
-                            >
-                              需人工复核
-                            </Badge>
-                          )}
-                        </div>
-                        <div className='mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted'>
-                          <div
-                            className={`h-full rounded-full ${
-                              isLowConfidence
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
-                            }`}
-                            style={{ width: `${voucher.aiConfidence}%` }}
-                          />
-                        </div>
-                      </TableCell>
-                      <TableCell className='text-right font-mono text-sm tabular-nums'>
-                        {formatUsd(voucher.totalDebitUsd)}
-                      </TableCell>
-                      <TableCell className='text-right font-mono text-sm tabular-nums'>
-                        {formatUsd(voucher.totalCreditUsd)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant='outline'
-                          className={statusMeta.className}
-                        >
-                          {statusMeta.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell
-                        className='text-right'
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              className='h-8 w-8'
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label='操作'
-                            >
-                              <MoreHorizontal className='h-4 w-4' />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align='end' className='w-44'>
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setSelectedVoucherId(voucher.id)
-                                setAdjustNote(voucher.adjustReason ?? '')
-                              }}
-                            >
-                              <Eye className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                              预览分录明细
-                            </DropdownMenuItem>
-                            {voucher.status !== 'posted' && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  disabled={Boolean(
-                                    voucher.hasUnresolvedException
-                                  )}
-                                  onClick={() => handlePostVoucher(voucher)}
-                                >
-                                  {voucher.hasUnresolvedException ? (
-                                    <>
-                                      <ShieldAlert className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                                      单笔推送 ERP（差异阻断）
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Send className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                                      单笔推送 ERP
-                                    </>
-                                  )}
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-                {filteredVouchers.length === 0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className='h-24 text-center text-sm text-muted-foreground'
-                    >
-                      <div className='flex flex-col items-center justify-center gap-2'>
-                        <span>
-                          {selectedDate
-                            ? `${formatYmd(selectedDate)} 暂无 AI 凭证草案`
-                            : '当前筛选条件下暂无 AI 凭证草案'}
-                        </span>
-                        {selectedDate && (
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='sm'
-                            className='h-7 text-xs'
-                            onClick={() => setSelectedDate(undefined)}
-                          >
-                            查看 2026-02 整月
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+          <TabsContent value='workbench' className='mt-0'>
+            <VoucherWorkbench
+              batches={batches}
+              vouchers={vouchers}
+              asOfDate={asOfDate}
+              generatedBatchVoucherMap={generatedBatchVoucherMap}
+              generatedItemVoucherMap={generatedItemVoucherMap}
+              refundScenario={refundScenario}
+              onRefundScenarioChange={setRefundScenario}
+              onGenerateDraft={handleGenerateDraft}
+              onGenerateRefundItems={handleGenerateRefundItems}
+              onViewVoucher={handleViewVoucher}
+              onJumpToAdjustments={() => setActiveTab('adjustments')}
+              onJumpToRecon={handleJumpToRecon}
+            />
+          </TabsContent>
+
+          <TabsContent value='ledger' className='mt-0'>
+            <VoucherLedger
+              vouchers={vouchers}
+              selectedVoucherId={selectedVoucherId}
+              onSelectVoucherId={setSelectedVoucherId}
+              onUpdateVoucher={handleUpdateVoucher}
+              onInitiateAdjustment={handleInitiateAdjustment}
+              statusFilterOverride={ledgerFilterOverride}
+              onClearFilterOverride={() => setLedgerFilterOverride(undefined)}
+            />
+          </TabsContent>
+
+          <TabsContent value='adjustments' className='mt-0'>
+            <VoucherAdjustments
+              adjustments={adjustments}
+              onApproveAndCreateDraft={handleApproveAndCreateDraft}
+              onJumpToVoucher={handleJumpToVoucherByNo}
+            />
+          </TabsContent>
+        </Tabs>
       </Main>
 
-      {/* AI Voucher Entry Detail Sheet */}
-      <Sheet
-        open={Boolean(selectedVoucher)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedVoucherId(null)
-        }}
-      >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
-          {selectedVoucher && (
-            <>
-              <SheetHeader className='border-b px-6 py-4 pe-12'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <Badge variant='outline' className='font-mono'>
-                    {selectedVoucher.voucherNo}
-                  </Badge>
-                  <Badge
-                    variant='outline'
-                    className={getChannelBadgeClass(
-                      selectedVoucher.channelMode
-                    )}
-                  >
-                    {selectedVoucher.channelName} ·{' '}
-                    {selectedVoucher.channelMode}
-                  </Badge>
-                  <Badge
-                    variant='outline'
-                    className={
-                      getVoucherStatusMeta(selectedVoucher.status).className
-                    }
-                  >
-                    {getVoucherStatusMeta(selectedVoucher.status).label}
-                  </Badge>
-                  {selectedVoucher.bankReceiptStatus && (
-                    <Badge
-                      variant='outline'
-                      className='border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                    >
-                      {selectedVoucher.bankReceiptStatus}
-                    </Badge>
-                  )}
-                </div>
-                <SheetTitle className='mt-1 text-lg'>
-                  会计凭证借贷分录明细
-                </SheetTitle>
-                <SheetDescription>
-                  关联业务单据：{selectedVoucher.sourceDocNo} · 记账日期{' '}
-                  {selectedVoucher.postingDate} · 汇率 1 USD ={' '}
-                  {selectedVoucher.exchangeRate.toFixed(2)} RMB
-                </SheetDescription>
-              </SheetHeader>
-
-              <div className='flex-1 overflow-y-auto px-6 py-5'>
-                <div className='space-y-4'>
-                {selectedVoucher.hasUnresolvedException && (
-                  <div className='flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300'>
-                    <ShieldAlert className='mt-0.5 h-4 w-4 shrink-0' />
-                    <div>
-                      <div className='font-semibold'>
-                        风控拦截：关联对账差异未闭环（
-                        {selectedVoucher.relatedExceptionNo ??
-                          selectedVoucher.sourceDocNo}
-                        ）
-                      </div>
-                      <p className='mt-0.5 opacity-90'>
-                        当前仅保留复核草稿，严禁批量过账或直接过账；请先在「对账差异」页完成核查闭环后再解锁过账。
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* AI Matching Explanation */}
-                <div
-                  className={`rounded-lg border p-3.5 text-sm ${
-                    selectedVoucher.aiConfidence < 90
-                      ? 'border-amber-500/30 bg-amber-500/5'
-                      : 'border-primary/20 bg-primary/5'
-                  }`}
-                >
-                  <div className='flex items-center justify-between gap-2'>
-                    <span className='flex items-center gap-1.5 font-semibold'>
-                      <Bot className='h-4 w-4 text-primary' />
-                      AI 科目匹配依据
-                    </span>
-                    <Badge
-                      variant='outline'
-                      className='bg-background font-mono text-xs tabular-nums'
-                    >
-                      置信度 {selectedVoucher.aiConfidence}%
-                    </Badge>
-                  </div>
-                  <p className='mt-1.5 text-xs leading-relaxed text-muted-foreground'>
-                    {selectedVoucher.aiNote}
-                  </p>
-                </div>
-
-                {/* Accounting Entries Table */}
-                <div className='rounded-md border'>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className='w-24'>科目编码</TableHead>
-                        <TableHead>会计科目</TableHead>
-                        <TableHead className='hidden sm:table-cell'>
-                          分录摘要
-                        </TableHead>
-                        <TableHead className='text-right'>借方 (USD)</TableHead>
-                        <TableHead className='text-right'>贷方 (USD)</TableHead>
-                        <TableHead className='hidden text-right md:table-cell'>
-                          折合本位币 (RMB)
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {selectedVoucher.entries.map((entry) => {
-                        const rmbBase =
-                          entry.debitUsd > 0 ? entry.debitUsd : entry.creditUsd
-                        return (
-                          <TableRow key={entry.id}>
-                            <TableCell className='font-mono text-xs text-muted-foreground'>
-                              {entry.accountCode}
-                            </TableCell>
-                            <TableCell className='text-sm font-medium'>
-                              {entry.accountName}
-                            </TableCell>
-                            <TableCell className='hidden max-w-[200px] truncate text-xs text-muted-foreground sm:table-cell'>
-                              {entry.summary}
-                            </TableCell>
-                            <TableCell className='text-right font-mono text-sm tabular-nums'>
-                              {entry.debitUsd > 0
-                                ? formatUsd(entry.debitUsd)
-                                : '-'}
-                            </TableCell>
-                            <TableCell className='text-right font-mono text-sm tabular-nums'>
-                              {entry.creditUsd > 0
-                                ? formatUsd(entry.creditUsd)
-                                : '-'}
-                            </TableCell>
-                            <TableCell className='hidden text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell'>
-                              {formatRmb(rmbBase)}
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={3} className='font-semibold'>
-                          <div className='flex items-center gap-2'>
-                            <span>合计</span>
-                            <Badge
-                              variant='outline'
-                              className='border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-                            >
-                              借贷平衡校验通过（差额 $0.00）
-                            </Badge>
-                          </div>
-                        </TableCell>
-                        <TableCell className='text-right font-mono font-bold tabular-nums'>
-                          {formatUsd(selectedVoucher.totalDebitUsd)}
-                        </TableCell>
-                        <TableCell className='text-right font-mono font-bold tabular-nums'>
-                          {formatUsd(selectedVoucher.totalCreditUsd)}
-                        </TableCell>
-                        <TableCell className='hidden text-right font-mono text-xs font-semibold tabular-nums md:table-cell'>
-                          {formatRmb(selectedVoucher.totalDebitUsd)}
-                        </TableCell>
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
-                </div>
-
-                {/* Optional Manual Adjustment Note */}
-                {selectedVoucher.status !== 'posted' && (
-                  <div className='space-y-1.5'>
-                    <Label htmlFor='voucher-adjust-note' className='text-xs'>
-                      复核 / 调整备注（标记人工调整时可选填）
-                    </Label>
-                    <Textarea
-                      id='voucher-adjust-note'
-                      rows={2}
-                      placeholder='例如：核对 Wayfair 破损索赔照片后再确认是否计入售后费用...'
-                      value={adjustNote}
-                      onChange={(e) => setAdjustNote(e.target.value)}
-                    />
-                  </div>
-                )}
-
-                {selectedVoucher.status === 'manual_adjust' &&
-                  selectedVoucher.adjustReason && (
-                    <div className='rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300'>
-                      当前调整备注：{selectedVoucher.adjustReason}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <SheetFooter className='border-t px-6 py-4'>
-                <div className='flex w-full flex-wrap items-center justify-between gap-2'>
-                  <Button
-                    variant='outline'
-                    onClick={() => setSelectedVoucherId(null)}
-                  >
-                    关闭
-                  </Button>
-                  {selectedVoucher.status !== 'posted' ? (
-                    <div className='flex flex-wrap gap-2'>
-                      <Button
-                        variant='outline'
-                        onClick={() => handleMarkManualAdjust(selectedVoucher)}
-                      >
-                        <Wrench className='mr-1.5 h-4 w-4' />
-                        标记人工调整
-                      </Button>
-                      <Button
-                        disabled={Boolean(
-                          selectedVoucher.hasUnresolvedException
-                        )}
-                        title={
-                          selectedVoucher.hasUnresolvedException
-                            ? '存在未闭环关联差异，禁止过账'
-                            : '一键审核过账'
-                        }
-                        onClick={() => handlePostVoucher(selectedVoucher)}
-                      >
-                        {selectedVoucher.hasUnresolvedException ? (
-                          <>
-                            <AlertTriangle className='mr-1.5 h-4 w-4' />
-                            未闭环差异禁止过账
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className='mr-1.5 h-4 w-4' />
-                            一键审核过账
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  ) : (
-                    <Badge
-                      variant='outline'
-                      className='border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-700 dark:text-emerald-300'
-                    >
-                      <CheckCircle2 className='mr-1.5 h-3.5 w-3.5' />
-                      该凭证已审核过账至总账
-                    </Badge>
-                  )}
-                </div>
-              </SheetFooter>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      <MonthEndSheet
+        open={monthEndOpen}
+        onOpenChange={setMonthEndOpen}
+        asOfDate={asOfDate}
+        batches={batches}
+        vouchers={vouchers}
+        adjustments={adjustments}
+        generatedBatchVoucherMap={generatedBatchVoucherMap}
+        onJumpToTab={handleJumpFromMonthEnd}
+      />
     </>
   )
 }
