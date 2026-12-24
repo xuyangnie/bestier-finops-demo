@@ -27,6 +27,7 @@ import {
   type AdjustmentCase,
   type DemoAsOfDate,
   type LedgerVoucher,
+  type RefundScenarioMode,
   type VoucherCenterTab,
   type WorkbenchBatch,
 } from '../voucher-center-data'
@@ -39,6 +40,9 @@ export interface MonthEndSheetProps {
   vouchers: LedgerVoucher[]
   adjustments: AdjustmentCase[]
   generatedBatchVoucherMap: Record<string, string>
+  generatedItemVoucherMap: Record<string, string>
+  refundScenario: RefundScenarioMode
+  ctrlBEvidenceCompleted: boolean
   onJumpToTab: (tab: VoucherCenterTab, filterHint?: string) => void
 }
 
@@ -63,16 +67,59 @@ export function MonthEndSheet({
   vouchers,
   adjustments,
   generatedBatchVoucherMap,
+  generatedItemVoucherMap,
+  refundScenario,
+  ctrlBEvidenceCompleted,
   onJumpToTab,
 }: MonthEndSheetProps) {
   const checkResults = useMemo(() => {
-    // ① 应制未制：平台负责且尚未生成完草稿的待处理批次（不含 ERP 负责业务）
-    const pendingBatches = batches.filter((b) => {
-      const alreadyGenerated = Boolean(
-        b.generatedVoucherId || generatedBatchVoucherMap[b.id]
-      )
-      return !alreadyGenerated
-    })
+    // ① 应制未制：按逐行明细计算，已生成的退款明细自动退出应制未制
+    const pendingBatches = batches
+      .map((b) => {
+        if (b.refundItems) {
+          const rawItems =
+            refundScenario === 'default_2of2'
+              ? b.refundItems
+              : (b.refundControlItems ?? [])
+          const remainingItems = rawItems.filter(
+            (item) => !generatedItemVoucherMap[`${b.id}:${item.refundTxNo}`]
+          )
+          if (remainingItems.length === 0) return null
+          const remainingAmount = remainingItems.reduce(
+            (sum, i) => sum + i.declaredAmountUsd,
+            0
+          )
+          const remainingPendingVerify = remainingItems.filter(
+            (i) =>
+              i.judgment === '待核实' &&
+              !(
+                refundScenario === 'control_1of2' &&
+                i.refundTxNo === 'REF-B' &&
+                ctrlBEvidenceCompleted
+              )
+          ).length
+          return {
+            ...b,
+            amountUsd: remainingAmount,
+            sourceCount: remainingItems.length,
+            counts: {
+              normalCount: remainingItems.filter(
+                (i) => i.judgment === '正常制证'
+              ).length,
+              diffCount:
+                remainingItems.length -
+                remainingItems.filter((i) => i.judgment === '正常制证').length -
+                remainingPendingVerify,
+              pendingVerifyCount: remainingPendingVerify,
+            },
+          }
+        }
+        const alreadyGenerated = Boolean(
+          b.generatedVoucherId || generatedBatchVoucherMap[b.id]
+        )
+        return alreadyGenerated ? null : b
+      })
+      .filter((b): b is WorkbenchBatch => b !== null)
 
     const blockedPendingBatches = pendingBatches.filter(
       (b) => b.counts.pendingVerifyCount > 0
@@ -101,16 +148,27 @@ export function MonthEndSheet({
           ? '需说明'
           : '通过'
 
-    // ② 推送失败或回执未知 + 待审核/草稿凭证
+    // ② 凭证交付与记账闭环检查：覆盖 推送异常 / 草稿待审 / 已审核待推送 / ERP已创建待核实
     const deliveryIssueVouchers = vouchers.filter(
       (v) => v.deliveryStatus === '失败' || v.deliveryStatus === '结果未知'
     )
     const draftOrPendingAuditVouchers = vouchers.filter(
       (v) => v.platformStatus === '待审核' || v.platformStatus === '草稿'
     )
+    const readyToPushVouchers = vouchers.filter(
+      (v) => v.platformStatus === '已审核' && v.deliveryStatus === '未推送'
+    )
+    const createdUnverifiedVouchers = vouchers.filter(
+      (v) => v.deliveryStatus === '已接收' && v.erpPostingStatus !== '已记账'
+    )
 
     const check2Map = new Map<string, LedgerVoucher>()
-    for (const v of [...deliveryIssueVouchers, ...draftOrPendingAuditVouchers]) {
+    for (const v of [
+      ...deliveryIssueVouchers,
+      ...draftOrPendingAuditVouchers,
+      ...readyToPushVouchers,
+      ...createdUnverifiedVouchers,
+    ]) {
       check2Map.set(v.id, v)
     }
     const check2Vouchers = Array.from(check2Map.values())
@@ -122,11 +180,15 @@ export function MonthEndSheet({
       (sum, v) => sum + v.totalDebitUsd,
       0
     )
+    const readyOrUnverifiedUsdTotal = [
+      ...readyToPushVouchers,
+      ...createdUnverifiedVouchers,
+    ].reduce((sum, v) => sum + v.totalDebitUsd, 0)
 
     const check2Status: CheckStatus =
       deliveryIssueVouchers.length > 0
         ? '阻断'
-        : draftOrPendingAuditVouchers.length > 0
+        : check2Vouchers.length > 0
           ? '需说明'
           : '通过'
 
@@ -208,8 +270,11 @@ export function MonthEndSheet({
         allVouchers: check2Vouchers,
         deliveryIssueVouchers,
         draftOrPendingAuditVouchers,
+        readyToPushVouchers,
+        createdUnverifiedVouchers,
         deliveryIssueUsdTotal,
         draftOrPendingUsdTotal,
+        readyOrUnverifiedUsdTotal,
       },
       check3: {
         status: check3Status,
@@ -225,7 +290,15 @@ export function MonthEndSheet({
         pendingApprovalCases,
       },
     }
-  }, [batches, vouchers, adjustments, generatedBatchVoucherMap])
+  }, [
+    batches,
+    vouchers,
+    adjustments,
+    generatedBatchVoucherMap,
+    generatedItemVoucherMap,
+    refundScenario,
+    ctrlBEvidenceCompleted,
+  ])
 
   const handleJump = (tab: VoucherCenterTab, filterHint?: string) => {
     onOpenChange(false)
@@ -461,21 +534,25 @@ export function MonthEndSheet({
                 variant='outline'
                 size='sm'
                 className='h-7 gap-1 text-xs'
-                onClick={() => handleJump('ledger', 'delivery_issue')}
+                onClick={() => handleJump('ledger', 'all')}
               >
-                查看明细
+                查看全部未闭环
                 <ArrowUpRight className='h-3.5 w-3.5' />
               </Button>
             </div>
             <div className='space-y-3 p-4 text-xs'>
-              <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2'>
-                <div className='flex items-center justify-between rounded-md border border-rose-500/25 bg-rose-500/5 px-3 py-2.5'>
+              <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-3'>
+                <button
+                  type='button'
+                  className='flex items-center justify-between rounded-md border border-rose-500/25 bg-rose-500/5 px-3 py-2.5 text-left hover:bg-rose-500/10'
+                  onClick={() => handleJump('ledger', 'delivery_issue')}
+                >
                   <div>
                     <div className='font-medium text-rose-700 dark:text-rose-300'>
-                      推送失败 / 回执结果未知
+                      推送失败 / 回执未知
                     </div>
                     <div className='text-[11px] text-muted-foreground'>
-                      须先按幂等号查询 ERP 状态，禁止盲目重推
+                      须先按原请求号查询，禁止重推
                     </div>
                   </div>
                   <div className='text-right font-mono tabular-nums'>
@@ -486,12 +563,16 @@ export function MonthEndSheet({
                       USD {formatUsd(checkResults.check2.deliveryIssueUsdTotal)}
                     </div>
                   </div>
-                </div>
-                <div className='flex items-center justify-between rounded-md border bg-muted/20 px-3 py-2.5'>
+                </button>
+                <button
+                  type='button'
+                  className='flex items-center justify-between rounded-md border bg-muted/20 px-3 py-2.5 text-left hover:bg-muted/40'
+                  onClick={() => handleJump('ledger', 'pending_review')}
+                >
                   <div>
-                    <div className='font-medium'>平台草稿 / 待审核凭证</div>
+                    <div className='font-medium'>草稿 / 待审核</div>
                     <div className='text-[11px] text-muted-foreground'>
-                      尚未完成平台审核与推送 ERP
+                      尚未完成平台审核
                     </div>
                   </div>
                   <div className='text-right font-mono tabular-nums'>
@@ -502,7 +583,35 @@ export function MonthEndSheet({
                       USD {formatUsd(checkResults.check2.draftOrPendingUsdTotal)}
                     </div>
                   </div>
-                </div>
+                </button>
+                <button
+                  type='button'
+                  className='flex items-center justify-between rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2.5 text-left hover:bg-amber-500/10'
+                  onClick={() => handleJump('ledger', 'all')}
+                >
+                  <div>
+                    <div className='font-medium text-amber-800 dark:text-amber-300'>
+                      待推送 / 待核实记账
+                    </div>
+                    <div className='text-[11px] text-muted-foreground'>
+                      待推 {checkResults.check2.readyToPushVouchers.length} ·
+                      已创建待核 {checkResults.check2.createdUnverifiedVouchers.length}
+                    </div>
+                  </div>
+                  <div className='text-right font-mono tabular-nums'>
+                    <div className='font-semibold text-amber-800 dark:text-amber-300'>
+                      {checkResults.check2.readyToPushVouchers.length +
+                        checkResults.check2.createdUnverifiedVouchers.length}{' '}
+                      张
+                    </div>
+                    <div className='text-muted-foreground'>
+                      USD{' '}
+                      {formatUsd(
+                        checkResults.check2.readyOrUnverifiedUsdTotal
+                      )}
+                    </div>
+                  </div>
+                </button>
               </div>
 
               {checkResults.check2.allVouchers.length > 0 ? (

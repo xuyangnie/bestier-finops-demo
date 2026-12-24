@@ -78,18 +78,23 @@ export interface VoucherWorkbenchProps {
   vouchers: LedgerVoucher[]
   asOfDate: DemoAsOfDate
   generatedBatchVoucherMap: Record<string, string>
-  /** Maps `${batchId}:${itemId}` -> voucherId for item-level generation (e.g. REF-A / REF-B) */
+  /** Maps `${batchId}:${refundTxNo}` -> voucherId for event-level deduplication */
   generatedItemVoucherMap: Record<string, string>
   refundScenario: RefundScenarioMode
   onRefundScenarioChange: (mode: RefundScenarioMode) => void
+  refBOriginalFound: boolean
+  onSetRefBOriginalFound: (found: boolean) => void
+  ctrlBEvidenceCompleted: boolean
+  onSetCtrlBEvidenceCompleted: (completed: boolean) => void
   onGenerateDraft: (batch: WorkbenchBatch) => void
   onGenerateRefundItems: (
     batch: WorkbenchBatch,
     items: RefundBatchItem[],
     scenario: RefundScenarioMode
   ) => void
+  onReviseRefBDraft: (voucherId: string) => void
+  onCreateRefBReclassAdjustment: (voucher: LedgerVoucher) => void
   onViewVoucher: (voucherId: string) => void
-  onJumpToAdjustments?: (hint: string) => void
   onJumpToRecon?: (query: string) => void
 }
 
@@ -133,10 +138,15 @@ export function VoucherWorkbench({
   generatedItemVoucherMap,
   refundScenario,
   onRefundScenarioChange,
+  refBOriginalFound,
+  onSetRefBOriginalFound,
+  ctrlBEvidenceCompleted,
+  onSetCtrlBEvidenceCompleted,
   onGenerateDraft,
   onGenerateRefundItems,
+  onReviseRefBDraft,
+  onCreateRefBReclassAdjustment,
   onViewVoucher,
-  onJumpToAdjustments,
   onJumpToRecon,
 }: VoucherWorkbenchProps) {
   const [searchQuery, setSearchQuery] = useState('')
@@ -161,10 +171,6 @@ export function VoucherWorkbench({
   const [showSamples, setShowSamples] = useState(false)
   const [showBranchHints, setShowBranchHints] = useState(false)
 
-  // Local interactive simulation states for Section 3.5 refund follow-ups
-  const [refBOriginalFound, setRefBOriginalFound] = useState(false)
-  const [ctrlBEvidenceCompleted, setCtrlBEvidenceCompleted] = useState(false)
-
   const toggleCol = (key: WorkbenchColKey) => {
     setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }))
   }
@@ -180,16 +186,17 @@ export function VoucherWorkbench({
         : (batch.refundControlItems ?? [])
 
     return rawItems.map((item) => {
-      if (scenario === 'default_2of2' && item.id === 'ref-item-b') {
-        const genKey = `${batch.id}:${scenario}:${item.id}`
+      if (scenario === 'default_2of2' && item.refundTxNo === 'REF-B') {
+        const genKey = `${batch.id}:${item.refundTxNo}`
         const alreadyGenerated = Boolean(generatedItemVoucherMap[genKey])
         if (refBOriginalFound && !alreadyGenerated) {
           return {
             ...item,
             originalOrderNo: 'AMZ-099',
-            sku: 'BS-DESK-55-OAK（已补关联原单 AMZ-099）',
+            sku: 'BS-DESK-55-OAK（已关联原单 AMZ-099）',
             evidenceText: '已补齐中台原订单 AMZ-099 关联，转为正常制证',
             judgment: '正常制证' as ItemVoucherJudgment,
+            diffNo: undefined,
             diffTag: undefined,
             entries: [
               {
@@ -197,6 +204,7 @@ export function VoucherWorkbench({
                 summary: 'Amazon US 正常退款 REF-B（已关联原单 AMZ-099）',
                 accountCode: '6001.02',
                 accountName: '主营业务收入—销售退回与折让',
+                auxiliary: '店铺: Amazon US | 原单: AMZ-099 | 退款号: REF-B',
                 sourceHint: '找到原单前未制证，已直接转为正常销售退回',
               },
               item.entries[1],
@@ -207,13 +215,14 @@ export function VoucherWorkbench({
           return {
             ...item,
             originalOrderNo: 'AMZ-099',
-            sku: 'BS-DESK-55-OAK（已补关联原单 AMZ-099）',
+            sku: 'BS-DESK-55-OAK（已关联原单 AMZ-099）',
+            evidenceText: '已补齐原单 AMZ-099 关联，按当前凭证状态执行修订或重分类',
             diffTag: '已找原单 · 待修订/重分类',
           }
         }
       }
 
-      if (scenario === 'control_1of2' && item.id === 'ref-ctrl-b') {
+      if (scenario === 'control_1of2' && item.refundTxNo === 'REF-B') {
         if (ctrlBEvidenceCompleted) {
           return {
             ...item,
@@ -242,7 +251,7 @@ export function VoucherWorkbench({
       let pendingVerify = 0
 
       for (const item of items) {
-        const genKey = `${batch.id}:${refundScenario}:${item.id}`
+        const genKey = `${batch.id}:${item.refundTxNo}`
         if (generatedItemVoucherMap[genKey]) {
           generatedCount += 1
         } else if (item.judgment === '正常制证') {
@@ -530,7 +539,9 @@ export function VoucherWorkbench({
                 )}
                 {visibleCols.checkProgress && <TableHead>制证检查</TableHead>}
                 {visibleCols.checkSummary && <TableHead>说明</TableHead>}
-                <TableHead className='text-right'>操作</TableHead>
+                <TableHead className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -607,7 +618,7 @@ export function VoucherWorkbench({
                       </TableCell>
                     )}
                     <TableCell
-                      className='text-right'
+                      className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
                       onClick={(e) => e.stopPropagation()}
                     >
                       <DropdownMenu>
@@ -719,7 +730,7 @@ export function VoucherWorkbench({
                   refundScenario
                 )
                 const eligibleUnprocessed = activeItems.filter((item) => {
-                  const genKey = `${selectedBatch.id}:${refundScenario}:${item.id}`
+                  const genKey = `${selectedBatch.id}:${item.refundTxNo}`
                   return (
                     (item.judgment === '正常制证' ||
                       item.judgment === '差异制证') &&
@@ -732,7 +743,7 @@ export function VoucherWorkbench({
                 const refBItem = activeItems.find(
                   (i) => i.refundTxNo === 'REF-B'
                 )
-                const refBGenKey = `${selectedBatch.id}:${refundScenario}:ref-item-b`
+                const refBGenKey = `${selectedBatch.id}:REF-B`
                 const refBVoucherId = generatedItemVoucherMap[refBGenKey]
                 const refBVoucher = refBVoucherId
                   ? vouchers.find((v) => v.id === refBVoucherId)
@@ -817,34 +828,72 @@ export function VoucherWorkbench({
                           </div>
                         </div>
 
-                        {/* Scenario Explanation Banner */}
+                        {/* Dynamic Scenario Explanation Banner */}
                         {refundScenario === 'default_2of2' ? (
-                          <div className='flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-xs'>
-                            <ShieldCheck className='mt-0.5 h-4 w-4 shrink-0 text-amber-600' />
+                          <div
+                            className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-xs ${
+                              refBOriginalFound
+                                ? 'border-emerald-500/30 bg-emerald-500/5'
+                                : 'border-amber-500/30 bg-amber-500/5'
+                            }`}
+                          >
+                            <ShieldCheck
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                refBOriginalFound
+                                  ? 'text-emerald-600'
+                                  : 'text-amber-600'
+                              }`}
+                            />
                             <div className='space-y-1'>
-                              <div className='font-semibold text-amber-800 dark:text-amber-300'>
-                                原单未找到，已核实扣款，按批准方案暂挂（不得仅因“原单号为空”禁止制证）
+                              <div
+                                className={`font-semibold ${
+                                  refBOriginalFound
+                                    ? 'text-emerald-800 dark:text-emerald-300'
+                                    : 'text-amber-800 dark:text-amber-300'
+                                }`}
+                              >
+                                {refBOriginalFound
+                                  ? 'REF-B 已关联原单 AMZ-099：未制证转正常退款，已制证则修订或重分类（渠道应收累计仅冲减 $40）'
+                                  : '原单未找到，已核实扣款，按批准方案暂挂（REF-A 正常 $40 + REF-B 暂挂 $40）'}
                               </div>
                               <p className='text-muted-foreground'>
-                                REF-A 正常制证 $40，REF-B 差异制证暂挂 $40（合计
-                                $80）。允许分开生成草稿；REF-B
-                                保留差异号与「待找原单」，不能直接假定为销售退回，推送
-                                ERP 后亦不自动关闭差异。
+                                {refBOriginalFound
+                                  ? '同一账套按退款流水号唯一防重，不重复扣减渠道款项。'
+                                  : '允许分开生成草稿；REF-B 保留差异号与「待找原单」，推送 ERP 后不自动关闭差异。'}
                               </p>
                             </div>
                           </div>
                         ) : (
-                          <div className='flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3.5 text-xs'>
-                            <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-rose-600' />
+                          <div
+                            className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-xs ${
+                              ctrlBEvidenceCompleted
+                                ? 'border-amber-500/30 bg-amber-500/5'
+                                : 'border-rose-500/30 bg-rose-500/5'
+                            }`}
+                          >
+                            <AlertTriangle
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                ctrlBEvidenceCompleted
+                                  ? 'text-amber-600'
+                                  : 'text-rose-600'
+                              }`}
+                            />
                             <div className='space-y-1'>
-                              <div className='font-semibold text-rose-800 dark:text-rose-300'>
-                                对照场景：来源申报合计 $80，本次仅可生成 REF-A
-                                的 $40
+                              <div
+                                className={`font-semibold ${
+                                  ctrlBEvidenceCompleted
+                                    ? 'text-amber-800 dark:text-amber-300'
+                                    : 'text-rose-800 dark:text-rose-300'
+                                }`}
+                              >
+                                {ctrlBEvidenceCompleted
+                                  ? 'REF-B 已补齐扣款依据并获批暂挂，可单独生成剩余 B（不重复生成 A）'
+                                  : '对照场景：申报合计 $80，本次仅可生成 REF-A 的 $40（REF-B 待核实）'}
                               </div>
                               <p className='text-muted-foreground'>
-                                REF-B 仅有退款申请
-                                $40，无法核实平台是否实际扣款或尚无获批方案，归为「待核实」。严禁将申请金额当作已发生扣款；补齐依据并获批后仅单独处理剩余
-                                B。
+                                {ctrlBEvidenceCompleted
+                                  ? '按唯一退款流水号校验，已生成的 REF-A 不会被重复生成。'
+                                  : 'REF-B 仅有退款申请未核实扣款且无获批方案，不将申请金额当作已发生扣款。'}
                               </p>
                             </div>
                           </div>
@@ -869,7 +918,7 @@ export function VoucherWorkbench({
                             </TableHeader>
                             <TableBody>
                               {activeItems.map((item) => {
-                                const genKey = `${selectedBatch.id}:${refundScenario}:${item.id}`
+                                const genKey = `${selectedBatch.id}:${item.refundTxNo}`
                                 const itemVoucherId =
                                   generatedItemVoucherMap[genKey]
                                 const isHighlighted =
@@ -960,10 +1009,11 @@ export function VoucherWorkbench({
                                           size='sm'
                                           className='h-7 px-2.5 text-xs'
                                           onClick={() => {
-                                            setCtrlBEvidenceCompleted(true)
+                                            onSetCtrlBEvidenceCompleted(true)
                                             toast.success(
                                               '已模拟补齐 REF-B 扣款证据并获批暂挂方案',
                                               {
+                                                duration: 2800,
                                                 description:
                                                   'REF-B 已转为「差异制证」，可仅针对剩余 B 生成草稿（不重复生成 A）。',
                                               }
@@ -1038,11 +1088,12 @@ export function VoucherWorkbench({
                                     size='sm'
                                     className='h-8 text-xs'
                                     onClick={() => {
-                                      setRefBOriginalFound(true)
+                                      onSetRefBOriginalFound(true)
                                       if (!refBVoucherId) {
                                         toast.success(
                                           'REF-B 已关联原单 AMZ-099，转为「正常制证」',
                                           {
+                                            duration: 2800,
                                             description:
                                               '尚未制证且符合正常规则，已切换为正常销售退回分录（$40）。',
                                           }
@@ -1052,18 +1103,20 @@ export function VoucherWorkbench({
                                         '已记账'
                                       ) {
                                         toast.info(
-                                          'REF-B 暂挂已记账，请转入「调整与冲销」做重分类',
+                                          'REF-B 暂挂已记账，可一键发起重分类调整单',
                                           {
+                                            duration: 2800,
                                             description:
-                                              '仅做科目重分类并引用原凭证，不重复扣减渠道款项（总退款资金影响仍为 $40）。',
+                                              '仅调整暂挂与销售退回科目，渠道应收累计仍仅冲减 $40。',
                                           }
                                         )
                                       } else {
                                         toast.info(
-                                          'REF-B 已有暂挂草稿，请前往「凭证台账」按审核状态修订',
+                                          'REF-B 已有暂挂草稿，可一键修订分录并重新审核',
                                           {
+                                            duration: 2800,
                                             description:
-                                              '保留同一资金流影响 $40，不重复生成第二笔扣款。',
+                                              '将把借方由暂挂改为销售退回，不重复扣减渠道应收。',
                                           }
                                         )
                                       }
@@ -1072,8 +1125,8 @@ export function VoucherWorkbench({
                                     <Sparkles className='mr-1.5 h-3.5 w-3.5' />
                                     模拟找到原单 (AMZ-099)
                                   </Button>
-                                ) : refBVoucherId ? (
-                                  refBVoucher?.erpPostingStatus === '已记账' ? (
+                                ) : refBVoucherId && refBVoucher ? (
+                                  refBVoucher.erpPostingStatus === '已记账' ? (
                                     <Button
                                       type='button'
                                       variant='secondary'
@@ -1081,10 +1134,12 @@ export function VoucherWorkbench({
                                       className='h-8 text-xs'
                                       onClick={() => {
                                         setSelectedBatchId(null)
-                                        onJumpToAdjustments?.('REF-B')
+                                        onCreateRefBReclassAdjustment(
+                                          refBVoucher
+                                        )
                                       }}
                                     >
-                                      前往调整与冲销
+                                      发起重分类调整单
                                       <ArrowUpRight className='ml-1 h-3.5 w-3.5' />
                                     </Button>
                                   ) : (
@@ -1093,11 +1148,12 @@ export function VoucherWorkbench({
                                       variant='secondary'
                                       size='sm'
                                       className='h-8 text-xs'
-                                      onClick={() =>
-                                        onViewVoucher(refBVoucherId)
-                                      }
+                                      onClick={() => {
+                                        setSelectedBatchId(null)
+                                        onReviseRefBDraft(refBVoucherId)
+                                      }}
                                     >
-                                      去台账修订草稿
+                                      修订草稿为正常退款
                                       <ArrowUpRight className='ml-1 h-3.5 w-3.5' />
                                     </Button>
                                   )

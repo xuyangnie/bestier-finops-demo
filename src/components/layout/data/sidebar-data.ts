@@ -71,7 +71,7 @@ export const sidebarData: SidebarData = {
         },
         {
           title: '对账与凭证',
-          badge: '3',
+          badge: '7',
           icon: Scale,
           items: [
             {
@@ -81,7 +81,7 @@ export const sidebarData: SidebarData = {
             {
               title: '差异处理中心',
               url: '/reconciliation/exceptions',
-              badge: '3',
+              badge: '7',
             },
             {
               title: '凭证中心',
@@ -123,6 +123,10 @@ export const sidebarData: SidebarData = {
             {
               title: '对账规则配置',
               url: '/config-center/recon-rules',
+            },
+            {
+              title: '制证规则配置',
+              url: '/config-center/voucher-rules',
             },
           ],
         },

@@ -108,6 +108,8 @@ export function VouchersPage() {
 
   const [refundScenario, setRefundScenario] =
     useState<RefundScenarioMode>('default_2of2')
+  const [refBOriginalFound, setRefBOriginalFound] = useState(false)
+  const [ctrlBEvidenceCompleted, setCtrlBEvidenceCompleted] = useState(false)
 
   const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(
     null
@@ -122,7 +124,7 @@ export function VouchersPage() {
   const generatedBatchVoucherMap = generatedMapByDate[asOfDate]
   const generatedItemVoucherMap = generatedItemMapByDate[asOfDate]
 
-  // Dynamic counts for tabs & month-end badge
+  // Dynamic counts for tabs & month-end badge (unified event key: batchId:refundTxNo)
   const pendingWorkbenchCount = useMemo(
     () =>
       batches.filter((b) => {
@@ -131,11 +133,8 @@ export function VouchersPage() {
             refundScenario === 'default_2of2'
               ? b.refundItems
               : (b.refundControlItems ?? [])
-          const allDone = items.every(
-            (i) =>
-              Boolean(
-                generatedItemVoucherMap[`${b.id}:${refundScenario}:${i.id}`]
-              )
+          const allDone = items.every((i) =>
+            Boolean(generatedItemVoucherMap[`${b.id}:${i.refundTxNo}`])
           )
           return !allDone
         }
@@ -151,7 +150,9 @@ export function VouchersPage() {
           v.deliveryStatus === '结果未知' ||
           v.deliveryStatus === '失败' ||
           v.platformStatus === '草稿' ||
-          v.platformStatus === '待审核'
+          v.platformStatus === '待审核' ||
+          (v.platformStatus === '已审核' && v.deliveryStatus === '未推送') ||
+          (v.deliveryStatus === '已接收' && v.erpPostingStatus !== '已记账')
       ).length,
     [vouchers]
   )
@@ -161,8 +162,10 @@ export function VouchersPage() {
     [adjustments]
   )
 
-  const monthEndAlertCount =
-    pendingWorkbenchCount + ledgerActionableCount + openAdjustmentsCount
+  const monthEndIssueCategories =
+    (pendingWorkbenchCount > 0 ? 1 : 0) +
+    (ledgerActionableCount > 0 ? 1 : 0) +
+    (openAdjustmentsCount > 0 ? 1 : 0)
 
   const handleGenerateDraft = (batch: WorkbenchBatch) => {
     const existingId =
@@ -292,16 +295,17 @@ export function VouchersPage() {
   const handleGenerateRefundItems = (
     batch: WorkbenchBatch,
     items: RefundBatchItem[],
-    scenario: RefundScenarioMode
+    _scenario: RefundScenarioMode
   ) => {
+    // Business-event deduplication key: batchId:refundTxNo (never keyed by demo scenario)
     const freshItems = items.filter(
       (item) =>
-        !generatedItemVoucherMap[`${batch.id}:${scenario}:${item.id}`] &&
+        !generatedItemVoucherMap[`${batch.id}:${item.refundTxNo}`] &&
         (item.judgment === '正常制证' || item.judgment === '差异制证')
     )
 
     if (freshItems.length === 0) {
-      toast.info('幂等防重：所选退款明细已全部生成草稿，不会重复生成')
+      toast.info('幂等防重：所选退款流水已生成有效草稿，同一账套不可重复生成')
       return
     }
 
@@ -309,12 +313,13 @@ export function VouchersPage() {
     const itemMapUpdates: Record<string, string> = {}
 
     freshItems.forEach((item, idx) => {
-      const newId = `vch-ref-${scenario}-${item.id}-${Date.now().toString().slice(-4)}-${idx}`
-      const newVoucherNo = `VCH-20260218-${item.refundTxNo}${scenario === 'control_1of2' ? 'C' : ''}`
+      const eventKey = `${batch.id}:${item.refundTxNo}`
+      const newId = `vch-ref-${item.refundTxNo.toLowerCase()}-${Date.now().toString().slice(-4)}-${idx}`
+      const newVoucherNo = `VCH-20260218-${item.refundTxNo}`
       const totalDebit = item.entries.reduce((s, l) => s + l.debitUsd, 0)
       const totalCredit = item.entries.reduce((s, l) => s + l.creditUsd, 0)
 
-      itemMapUpdates[`${batch.id}:${scenario}:${item.id}`] = newId
+      itemMapUpdates[eventKey] = newId
 
       createdVouchers.push({
         id: newId,
@@ -369,7 +374,7 @@ export function VouchersPage() {
             time: `${asOfDate} 14:20:00`,
             actor: '财务数据 PM',
             action: '生成退款草稿',
-            detail: `由 ${batch.batchNo} 明细 ${item.refundTxNo}（${item.judgment}）独立生成，不重复扣减渠道款项`,
+            detail: `按唯一事件键 ${eventKey}（${item.judgment}）生成，同一账套内不重复入账`,
           },
         ],
         sourceSamples: [
@@ -399,10 +404,149 @@ export function VouchersPage() {
     toast.success(
       `已生成 ${createdVouchers.length} 张退款凭证草稿（${createdVouchers.map((v) => v.voucherNo).join('、')}）`,
       {
+        duration: 2800,
         description:
-          '各笔分别关联独立退款来源；如有暂挂差异单，推送 ERP 后仍不自动关闭差异。',
+          '各笔按独立退款流水号唯一生成；如有暂挂差异单，推送 ERP 后仍不自动关闭差异。',
       }
     )
+  }
+
+  const handleReviseRefBDraft = (voucherId: string) => {
+    setVouchersByDate((prev) => ({
+      ...prev,
+      [asOfDate]: prev[asOfDate].map((v) => {
+        if (v.id !== voucherId) return v
+        return {
+          ...v,
+          voucherType: '销售退款',
+          summary:
+            'Amazon US 正常退款 REF-B（已补关联原单 AMZ-099，由暂挂修订为销售退回 $40）',
+          platformStatus: '草稿',
+          diffStatus: '已关闭',
+          openDiffAmountUsd: 0,
+          sourceDocRefs: Array.from(new Set([...v.sourceDocRefs, 'AMZ-099'])),
+          entries: v.entries.map((line, idx) =>
+            idx === 0
+              ? {
+                  ...line,
+                  accountCode: '6001.02',
+                  accountName: '主营业务收入—销售退回与折让',
+                  auxiliary: '店铺: Amazon US | 原单: AMZ-099 | 退款号: REF-B',
+                  summary:
+                    'Amazon US 正常退款 REF-B（修订自暂挂，原单 AMZ-099）',
+                  sourceHint: '修订同一张草稿，不重复扣减渠道款项',
+                }
+              : line
+          ),
+          flowLogs: [
+            ...v.flowLogs,
+            {
+              id: `fl-revise-${Date.now()}`,
+              time: `${asOfDate} 15:30:00`,
+              actor: '应收会计 · 陈明',
+              action: '按原单 AMZ-099 修订草稿分录',
+              detail:
+                '借方由 1221.08（暂挂）修订为 6001.02（销售退回），贷方渠道应收保持 $40 不变，重置为草稿待重新审核',
+            },
+          ],
+        }
+      }),
+    }))
+    setActiveTab('ledger')
+    setSelectedVoucherId(voucherId)
+    toast.success('已按原单 AMZ-099 修订 REF-B 草稿分录', {
+      duration: 2800,
+      description: '已将暂挂科目改回销售退回，未重复扣减渠道应收，请重新审核。',
+    })
+  }
+
+  const handleCreateRefBReclassAdjustment = (voucher: LedgerVoucher) => {
+    const existing = adjustments.find(
+      (a) => a.originalVoucherNo === voucher.voucherNo && a.category === '退款重分类'
+    )
+    if (existing) {
+      setActiveTab('adjustments')
+      toast.info(`已定位到退款重分类调整单 ${existing.adjustmentNo}`, {
+        duration: 2600,
+      })
+      return
+    }
+
+    const newAdj: AdjustmentCase = {
+      id: `adj-refb-reclass-${Date.now().toString().slice(-4)}`,
+      adjustmentNo: 'ADJ-202602-REFB',
+      category: '退款重分类',
+      originalVoucherNo: voucher.voucherNo,
+      originalPeriod: voucher.period,
+      originalPeriodStatus: voucher.periodStatus,
+      targetPeriod: CURRENT_LEDGER_CONTEXT.period,
+      channel: voucher.channel,
+      reason:
+        'REF-B 暂挂已记账，现已找到原订单 AMZ-099：仅将暂挂重分类至销售退回，不重复扣减渠道款项（退款资金影响仍为 $40）',
+      proposedAction: '本期补记差额',
+      originalAmountUsd: 40,
+      revisedAmountUsd: 40,
+      deltaAmountUsd: 40,
+      direction: '补记费用',
+      status: '待审批',
+      owner: '应收会计 · 陈明',
+      exceptionNo: voucher.relatedExceptionNo,
+      evidenceSummary:
+        '已补齐原订单 AMZ-099 关联与退款流水 REF-B，引用原暂挂凭证 ' +
+        voucher.voucherNo,
+      approvalRequirement:
+        '仅调整暂挂与销售退回科目，渠道应收累计仅冲减 $40，审批后生成重分类草稿',
+      linkedVoucherNos: [voucher.voucherNo],
+      originalEntries: voucher.entries,
+      proposedEntries: [
+        {
+          id: 'refb-rc-1',
+          summary: 'REF-B 找到原单 AMZ-099，重分类确认销售退回',
+          accountCode: '6001.02',
+          accountName: '主营业务收入—销售退回与折让',
+          auxiliary: '店铺: Amazon US | 原单: AMZ-099 | 退款号: REF-B',
+          currency: 'USD',
+          debitUsd: 40,
+          creditUsd: 0,
+          baseCurrencyDebit: 40,
+          baseCurrencyCredit: 0,
+          sourceCount: 1,
+          sourceHint: '引用原暂挂凭证，不重复扣减渠道应收',
+        },
+        {
+          id: 'refb-rc-2',
+          summary: '转出原 REF-B 渠道退款暂挂余额',
+          accountCode: '1221.08',
+          accountName: '其他应收款—待核销渠道退款暂挂',
+          auxiliary: '差异单: EXC-20260218-REFB | 引用: ' + voucher.voucherNo,
+          currency: 'USD',
+          debitUsd: 0,
+          creditUsd: 40,
+          baseCurrencyDebit: 0,
+          baseCurrencyCredit: 40,
+          sourceCount: 1,
+          sourceHint: '暂挂余额清零，总资金影响仍为 $40',
+        },
+      ],
+      timeline: [
+        {
+          date: asOfDate,
+          stage: '已记账暂挂找到原单 AMZ-099，发起重分类',
+          voucherNo: voucher.voucherNo,
+          note: '仅调整暂挂与退款科目，不重复扣减渠道款项',
+        },
+      ],
+    }
+
+    setAdjustmentsByDate((prev) => ({
+      ...prev,
+      [asOfDate]: [newAdj, ...prev[asOfDate]],
+    }))
+    setActiveTab('adjustments')
+    toast.success('已创建退款重分类申请 ADJ-202602-REFB', {
+      duration: 2800,
+      description: '仅重分类暂挂与销售退回科目，渠道应收累计仍仅冲减 $40。',
+    })
   }
 
   const handleViewVoucher = (voucherId: string) => {
@@ -599,8 +743,13 @@ export function VouchersPage() {
   ) => {
     setMonthEndOpen(false)
     setActiveTab(tab)
-    if (tab === 'ledger' && filterHint === 'delivery_issue') {
-      setLedgerFilterOverride('delivery_issue')
+    if (
+      tab === 'ledger' &&
+      (filterHint === 'delivery_issue' ||
+        filterHint === 'pending_review' ||
+        filterHint === 'all')
+    ) {
+      setLedgerFilterOverride(filterHint)
     } else {
       setLedgerFilterOverride(undefined)
     }
@@ -670,12 +819,12 @@ export function VouchersPage() {
           >
             <CalendarCheck2 className='h-4 w-4 text-primary' />
             月结检查
-            {monthEndAlertCount > 0 && (
+            {monthEndIssueCategories > 0 && (
               <Badge
                 variant='outline'
                 className='ml-0.5 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-700 tabular-nums dark:text-amber-300'
               >
-                {monthEndAlertCount}
+                {monthEndIssueCategories} 项待核
               </Badge>
             )}
           </Button>
@@ -743,10 +892,15 @@ export function VouchersPage() {
               generatedItemVoucherMap={generatedItemVoucherMap}
               refundScenario={refundScenario}
               onRefundScenarioChange={setRefundScenario}
+              refBOriginalFound={refBOriginalFound}
+              onSetRefBOriginalFound={setRefBOriginalFound}
+              ctrlBEvidenceCompleted={ctrlBEvidenceCompleted}
+              onSetCtrlBEvidenceCompleted={setCtrlBEvidenceCompleted}
               onGenerateDraft={handleGenerateDraft}
               onGenerateRefundItems={handleGenerateRefundItems}
+              onReviseRefBDraft={handleReviseRefBDraft}
+              onCreateRefBReclassAdjustment={handleCreateRefBReclassAdjustment}
               onViewVoucher={handleViewVoucher}
-              onJumpToAdjustments={() => setActiveTab('adjustments')}
               onJumpToRecon={handleJumpToRecon}
             />
           </TabsContent>
@@ -781,6 +935,9 @@ export function VouchersPage() {
         vouchers={vouchers}
         adjustments={adjustments}
         generatedBatchVoucherMap={generatedBatchVoucherMap}
+        generatedItemVoucherMap={generatedItemVoucherMap}
+        refundScenario={refundScenario}
+        ctrlBEvidenceCompleted={ctrlBEvidenceCompleted}
         onJumpToTab={handleJumpFromMonthEnd}
       />
     </>

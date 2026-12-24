@@ -33,6 +33,7 @@ import { Route as AuthenticatedConfigCenterConnectorsRouteImport } from './route
 import { Route as AuthenticatedConfigCenterReconRulesRouteImport } from './routes/_authenticated/config-center/recon-rules'
 import { Route as AuthenticatedConfigCenterRulesRouteImport } from './routes/_authenticated/config-center/rules'
 import { Route as AuthenticatedConfigCenterSkuBomRouteImport } from './routes/_authenticated/config-center/sku-bom'
+import { Route as AuthenticatedConfigCenterVoucherRulesRouteImport } from './routes/_authenticated/config-center/voucher-rules'
 import { Route as AuthenticatedDataGovernanceIndexRouteImport } from './routes/_authenticated/data-governance/index'
 import { Route as AuthenticatedDataGovernanceDictionaryRouteImport } from './routes/_authenticated/data-governance/dictionary'
 import { Route as AuthenticatedDataGovernanceLineageRouteImport } from './routes/_authenticated/data-governance/lineage'
@@ -184,6 +185,12 @@ const AuthenticatedConfigCenterSkuBomRoute =
   AuthenticatedConfigCenterSkuBomRouteImport.update({
     id: '/config-center/sku-bom',
     path: '/config-center/sku-bom',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedConfigCenterVoucherRulesRoute =
+  AuthenticatedConfigCenterVoucherRulesRouteImport.update({
+    id: '/config-center/voucher-rules',
+    path: '/config-center/voucher-rules',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDataGovernanceIndexRoute =
@@ -343,6 +350,7 @@ export interface FileRoutesByFullPath {
   '/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
+  '/config-center/voucher-rules': typeof AuthenticatedConfigCenterVoucherRulesRoute
   '/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
@@ -390,6 +398,7 @@ export interface FileRoutesByTo {
   '/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
+  '/config-center/voucher-rules': typeof AuthenticatedConfigCenterVoucherRulesRoute
   '/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
@@ -440,6 +449,7 @@ export interface FileRoutesById {
   '/_authenticated/config-center/recon-rules': typeof AuthenticatedConfigCenterReconRulesRoute
   '/_authenticated/config-center/rules': typeof AuthenticatedConfigCenterRulesRoute
   '/_authenticated/config-center/sku-bom': typeof AuthenticatedConfigCenterSkuBomRoute
+  '/_authenticated/config-center/voucher-rules': typeof AuthenticatedConfigCenterVoucherRulesRoute
   '/_authenticated/data-governance/dictionary': typeof AuthenticatedDataGovernanceDictionaryRoute
   '/_authenticated/data-governance/lineage': typeof AuthenticatedDataGovernanceLineageRoute
   '/_authenticated/data-governance/metrics': typeof AuthenticatedDataGovernanceMetricsRoute
@@ -490,6 +500,7 @@ export interface FileRouteTypes {
     | '/config-center/recon-rules'
     | '/config-center/rules'
     | '/config-center/sku-bom'
+    | '/config-center/voucher-rules'
     | '/data-governance/dictionary'
     | '/data-governance/lineage'
     | '/data-governance/metrics'
@@ -537,6 +548,7 @@ export interface FileRouteTypes {
     | '/config-center/recon-rules'
     | '/config-center/rules'
     | '/config-center/sku-bom'
+    | '/config-center/voucher-rules'
     | '/data-governance/dictionary'
     | '/data-governance/lineage'
     | '/data-governance/metrics'
@@ -586,6 +598,7 @@ export interface FileRouteTypes {
     | '/_authenticated/config-center/recon-rules'
     | '/_authenticated/config-center/rules'
     | '/_authenticated/config-center/sku-bom'
+    | '/_authenticated/config-center/voucher-rules'
     | '/_authenticated/data-governance/dictionary'
     | '/_authenticated/data-governance/lineage'
     | '/_authenticated/data-governance/metrics'
@@ -799,6 +812,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfigCenterSkuBomRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/config-center/voucher-rules': {
+      id: '/_authenticated/config-center/voucher-rules'
+      path: '/config-center/voucher-rules'
+      fullPath: '/config-center/voucher-rules'
+      preLoaderRoute: typeof AuthenticatedConfigCenterVoucherRulesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/data-governance/': {
       id: '/_authenticated/data-governance/'
       path: '/data-governance'
@@ -996,6 +1016,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConfigCenterReconRulesRoute: typeof AuthenticatedConfigCenterReconRulesRoute
   AuthenticatedConfigCenterRulesRoute: typeof AuthenticatedConfigCenterRulesRoute
   AuthenticatedConfigCenterSkuBomRoute: typeof AuthenticatedConfigCenterSkuBomRoute
+  AuthenticatedConfigCenterVoucherRulesRoute: typeof AuthenticatedConfigCenterVoucherRulesRoute
   AuthenticatedDataGovernanceDictionaryRoute: typeof AuthenticatedDataGovernanceDictionaryRoute
   AuthenticatedDataGovernanceLineageRoute: typeof AuthenticatedDataGovernanceLineageRoute
   AuthenticatedDataGovernanceMetricsRoute: typeof AuthenticatedDataGovernanceMetricsRoute
@@ -1032,6 +1053,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedConfigCenterReconRulesRoute,
   AuthenticatedConfigCenterRulesRoute: AuthenticatedConfigCenterRulesRoute,
   AuthenticatedConfigCenterSkuBomRoute: AuthenticatedConfigCenterSkuBomRoute,
+  AuthenticatedConfigCenterVoucherRulesRoute:
+    AuthenticatedConfigCenterVoucherRulesRoute,
   AuthenticatedDataGovernanceDictionaryRoute:
     AuthenticatedDataGovernanceDictionaryRoute,
   AuthenticatedDataGovernanceLineageRoute:

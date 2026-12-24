@@ -102,6 +102,8 @@ function getCategoryBadgeClass(category: AdjustmentCase['category']): string {
       return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
     case '短款应收跟踪':
       return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+    case '退款重分类':
+      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
   }
 }
 
@@ -233,10 +235,10 @@ export function VoucherAdjustments({
     originalVoucherNo: true,
     period: true,
     reason: true,
-    proposedAction: true,
+    proposedAction: false,
     amount: true,
     status: true,
-    owner: true,
+    owner: false,
   })
 
   const filteredAdjustments = useMemo(() => {
@@ -376,7 +378,7 @@ export function VoucherAdjustments({
                     责任人
                   </TableHead>
                 )}
-                <TableHead className='w-[56px] whitespace-nowrap text-right text-xs'>
+                <TableHead className='sticky right-0 w-[56px] whitespace-nowrap bg-card text-right text-xs shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
                   操作
                 </TableHead>
               </TableRow>
@@ -548,7 +550,7 @@ export function VoucherAdjustments({
 
                       {/* 操作 */}
                       <TableCell
-                        className='whitespace-nowrap text-right'
+                        className='sticky right-0 whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>

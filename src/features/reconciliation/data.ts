@@ -16,6 +16,10 @@ export type RawBillCategory =
 export type VarianceNature = '短款' | '长款' | '渠道单边' | '尾差'
 
 export type ExceptionCategory =
+  | '平台多扣佣金'
+  | '回款多收暂收'
+  | '回款少收保留应收'
+  | '退款缺失原单暂挂'
   | '跨月部分退款'
   | 'DSV 破损索赔'
   | '孤儿 SKU 拦截'
@@ -175,6 +179,233 @@ export const STANDARD_SKU_OPTIONS = [
 ]
 
 export const INITIAL_EXCEPTIONS: ReconciliationException[] = [
+  {
+    id: 'EXC-SET-01',
+    orderNo: 'AMZ-001',
+    relatedDocNo: 'SET-01 / PAY-01 / PAY-02',
+    channelName: 'Amazon US',
+    channelMode: '3P',
+    scenario: '结算与资金',
+    varianceNature: '短款',
+    category: '平台多扣佣金',
+    period: '2026-02',
+    diffAmountUsd: -10.0,
+    summary:
+      '对账中心 SET-01 检出：应结 $340.00 vs 平台实结 $330.00（银行已足额收到 $330.00，但 AMZ-001 佣金多扣 -$10.00 独立申诉中，严禁自动记损失）',
+    status: 'pending',
+    workflowStatus: '外部申诉中',
+    systemReceivableUsd: 340.0,
+    platformSettlementUsd: 330.0,
+    comparisonLines: [
+      {
+        label: 'SET-01 批次应结净额（AMZ-001 + AMZ-002）',
+        systemAmount: '$340.00',
+        platformAmount: '$340.00',
+        diff: '$0.00',
+      },
+      {
+        label: 'AMZ-001 平台佣金多扣（合约 15% vs 实扣超额）',
+        systemAmount: '$0.00',
+        platformAmount: '-$10.00',
+        diff: '-$10.00',
+        isHighlight: true,
+      },
+      {
+        label: '结算单实结 & 银行两笔实收合计（PAY-01 $200 + PAY-02 $130）',
+        systemAmount: '$340.00',
+        platformAmount: '$330.00',
+        diff: '-$10.00 (资金层已平，结算层争议 -$10.00)',
+        isHighlight: true,
+      },
+    ],
+    aiAttribution: {
+      confidence: 96,
+      rootCause:
+        '与「对账中心」SET-01 及「凭证中心」SET-01 全链路贯通：银行已按实结金额 $330.00 足额到账，但 AMZ-001 佣金被平台多扣 $10.00。凭证中心已核实已收 $330.00，争议 $10.00 保留在原应收余额并由差异处理中心持续跟进外部申诉。',
+      evidence: [
+        '对账中心三层核对：业务层已平、结算层 SET-01 差异 -$10.00、资金层 PAY-01($200)+PAY-02($130) 足额到账',
+        '凭证中心已按实收 $330.00 核销，余 $10.00 留存原应收，未自动记为费用/损失',
+      ],
+      recommendedAction:
+        '向 Amazon Seller Support 提交佣金费率复核 Case；若补款到账则核销剩余应收，若申诉驳回且经审批再做调整凭证。',
+    },
+    actionType: 'claim_confirm',
+    auditLogs: [
+      {
+        id: 'LOG-SET-01',
+        timestamp: '2026-02-18 09:15',
+        operator: '三层对账引擎',
+        action: '由对账中心自动汇总差异单 EXC-SET-01',
+        referenceDoc: 'SET-01 / AMZ-001',
+        note: '结算层检出佣金多扣 -$10.00，自动转入差异处理中心工单池',
+      },
+    ],
+  },
+  {
+    id: 'EXC-20260218-L01',
+    orderNo: 'AMZ-L01',
+    relatedDocNo: 'PAY-L01-0218 / VCH-20260218-L01',
+    channelName: 'Amazon US',
+    channelMode: '3P',
+    scenario: '结算与资金',
+    varianceNature: '长款',
+    category: '回款多收暂收',
+    period: '2026-02',
+    diffAmountUsd: 100.0,
+    summary:
+      'AMZ-L01 回款多收 +$100.00（已确认应收 $10,000 vs 银行实收 $10,100），已按获批政策挂「待查暂收款」入账，严禁与同日短款 AMZ-S01 抵消',
+    status: 'pending',
+    workflowStatus: '待处理',
+    systemReceivableUsd: 10000.0,
+    platformSettlementUsd: 10100.0,
+    comparisonLines: [
+      {
+        label: 'AMZ-L01 已确认渠道净应收',
+        systemAmount: '$10,000.00',
+        platformAmount: '$10,000.00',
+        diff: '$0.00',
+      },
+      {
+        label: '平台打款与银行实收（BNK-L01-0218，打款与银行已对平）',
+        systemAmount: '$10,000.00',
+        platformAmount: '$10,100.00',
+        diff: '+$100.00 (多收暂收待查)',
+        isHighlight: true,
+      },
+    ],
+    aiAttribution: {
+      confidence: 95,
+      rootCause:
+        '与「凭证中心」AMZ-L01 复用同一差异编号（不另建第二张差异单）：银行确已多收 $100.00，首日已按获批方案生成暂收凭证 VCH-20260218-L01。需向平台核实是否重复打款，确认后在凭证中心走重分类（待查→待退）与原路退款清账。',
+      evidence: [
+        '银行回单 BNK-L01-0218 实收 $10,100.00（与平台打款 $10,100.00 一致）',
+        '凭证中心已生成首日暂收凭证 VCH-20260218-L01，推送 ERP 后差异单仍保持未关闭',
+      ],
+      recommendedAction:
+        '跟进平台确认是否重复打款；确认后执行重分类并原路退回 $100.00，核实退款回单入账后闭环。',
+    },
+    actionType: 'backfill',
+    auditLogs: [
+      {
+        id: 'LOG-L01-1',
+        timestamp: '2026-02-18 10:12',
+        operator: '三层对账引擎',
+        action: '检出回款长款 +$100.00 并联动凭证中心',
+        referenceDoc: 'AMZ-L01 / VCH-20260218-L01',
+        note: '独立保留长款方向与余额，不与同日短款 AMZ-S01 净额抵消',
+      },
+    ],
+  },
+  {
+    id: 'EXC-20260218-S01',
+    orderNo: 'AMZ-S01',
+    relatedDocNo: 'PAY-S01-0218 / VCH-20260218-S01',
+    channelName: 'Amazon US',
+    channelMode: '3P',
+    scenario: '结算与资金',
+    varianceNature: '短款',
+    category: '回款少收保留应收',
+    period: '2026-02',
+    diffAmountUsd: -100.0,
+    summary:
+      'AMZ-S01 回款少收 -$100.00（已确认应收 $10,000 vs 银行实收 $9,900），实收冲减应收、余款 $100 保留原应收（不重复挂其他应收），跟踪平台补款',
+    status: 'pending',
+    workflowStatus: '待处理',
+    systemReceivableUsd: 10000.0,
+    platformSettlementUsd: 9900.0,
+    comparisonLines: [
+      {
+        label: 'AMZ-S01 已确认渠道净应收',
+        systemAmount: '$10,000.00',
+        platformAmount: '$10,000.00',
+        diff: '$0.00',
+      },
+      {
+        label: '平台打款与银行实收（BNK-S01-0218，打款与银行已对平）',
+        systemAmount: '$10,000.00',
+        platformAmount: '$9,900.00',
+        diff: '-$100.00 (原应收余 $100 待补款)',
+        isHighlight: true,
+      },
+    ],
+    aiAttribution: {
+      confidence: 95,
+      rootCause:
+        '与「凭证中心」AMZ-S01 复用同一差异编号：银行实收 $9,900.00 已冲减原渠道应收，余款 $100.00 留在原应收余额持续追踪，未新增第二笔「其他应收款」。严禁与同日长款 AMZ-L01 抵消关单。',
+      evidence: [
+        '银行回单 BNK-S01-0218 实收 $9,900.00（与平台打款 $9,900.00 一致）',
+        '凭证中心已生成首日实收凭证 VCH-20260218-S01，待平台补款 $100.00 到账后核销同一应收',
+      ],
+      recommendedAction:
+        '向平台发起漏付核查；取得平台补款确认并收到补款回单后，在凭证中心核销原应收余额并闭环。',
+    },
+    actionType: 'claim_confirm',
+    auditLogs: [
+      {
+        id: 'LOG-S01-1',
+        timestamp: '2026-02-18 10:18',
+        operator: '三层对账引擎',
+        action: '检出回款短款 -$100.00 并联动凭证中心',
+        referenceDoc: 'AMZ-S01 / VCH-20260218-S01',
+        note: '独立保留短款方向与余额，不与同日长款 AMZ-L01 净额抵消',
+      },
+    ],
+  },
+  {
+    id: 'EXC-20260218-REFB',
+    orderNo: 'REF-B',
+    relatedDocNo: 'BAT-20260218-REF / 凭证中心',
+    channelName: 'Amazon US',
+    channelMode: '3P',
+    scenario: '交易与退款',
+    varianceNature: '渠道单边',
+    category: '退款缺失原单暂挂',
+    period: '2026-02',
+    diffAmountUsd: -40.0,
+    summary:
+      '退款流水 REF-B（$40.00）已核实平台实际扣款，但中台未找到原销售订单；凭证中心已按获批方案暂挂，差异中心持续追踪补关联原单',
+    status: 'pending',
+    workflowStatus: '待处理',
+    systemReceivableUsd: 0.0,
+    platformSettlementUsd: -40.0,
+    comparisonLines: [
+      {
+        label: '中台原销售订单关联记录',
+        systemAmount: '$0.00 (未找到原单)',
+        platformAmount: '-$40.00 (独立退款流水 REF-B)',
+        diff: '-$40.00 (渠道单边)',
+        isHighlight: true,
+      },
+      {
+        label: '平台结算实际扣款核实',
+        systemAmount: '按获批暂挂方案入账 $40.00',
+        platformAmount: '-$40.00 (已核实扣款)',
+        diff: '$0.00 (差异单保留待找原单)',
+      },
+    ],
+    aiAttribution: {
+      confidence: 94,
+      rootCause:
+        '与「凭证中心」BAT-20260218-REF 贯通：REF-B 缺中台原单关联，但已有独立平台退款流水和结算扣款记录（$40.00）。按获批方案先挂暂挂科目（不直接假定为销售退回），待渠道运营找回原单（如 AMZ-099）后再修订草稿或发起重分类，累计资金影响始终为 $40.00。',
+      evidence: [
+        '独立平台退款流水 REF-B（已核实平台扣款 $40.00）',
+        '与同日 REF-A（$40.00）金额相同，按退款交易号独立追踪，绝不按金额去重',
+      ],
+      recommendedAction:
+        '通知渠道运营核查跨系统漏同步原单；找回原单后联动凭证中心修订或重分类，核实后闭环。',
+    },
+    actionType: 'backfill',
+    auditLogs: [
+      {
+        id: 'LOG-REFB-1',
+        timestamp: '2026-02-18 14:10',
+        operator: '三层对账引擎',
+        action: '检出退款渠道单边 REF-B (-$40.00)',
+        referenceDoc: 'BAT-20260218-REF',
+        note: '已核实扣款按暂挂方案放行制证，差异单留存追踪原单',
+      },
+    ],
+  },
   {
     id: 'EXC-001',
     orderNo: 'AMZ-202601-8801',

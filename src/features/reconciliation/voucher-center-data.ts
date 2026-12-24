@@ -199,7 +199,7 @@ export interface LedgerVoucher {
 export interface AdjustmentCase {
   id: string
   adjustmentNo: string
-  category: '跨期补记' | '重复冲销' | '长款暂收跟踪' | '短款应收跟踪'
+  category: '跨期补记' | '重复冲销' | '长款暂收跟踪' | '短款应收跟踪' | '退款重分类'
   originalVoucherNo: string
   originalPeriod: string
   originalPeriodStatus: AccountingPeriodStatus
@@ -341,15 +341,15 @@ export function buildInitialWorkbenchBatches(
           status: '正常',
         },
         {
-          orderNo: 'AMZ-005',
-          platformTxNo: 'TXN-9005',
+          orderNo: 'AMZ-003',
+          platformTxNo: 'TXN-9003',
           sku: 'BS-SHELF-5T-WAL',
           amountUsd: 200,
           status: '正常',
         },
         {
-          orderNo: 'AMZ-006 ~ AMZ-100（其余 97 笔）',
-          platformTxNo: 'TXN-9006 ~ TXN-9100',
+          orderNo: 'AMZ-004 ~ AMZ-100（其余 97 笔）',
+          platformTxNo: 'TXN-9004 ~ TXN-9100',
           sku: '多款家具 SKU 汇总',
           amountUsd: 19400,
           status: '正常',
@@ -1020,9 +1020,15 @@ export function buildInitialLedgerVouchers(
       rateSource: 'USD 本位币（银行实收原币）',
       ruleVersion: 'RULE-REC-SHORT-v1.3',
       platformStatus: '已审核',
-      deliveryStatus: '未推送',
-      erpPostingStatus: '未确认',
+      deliveryStatus: isDay2OrLater ? '已接收' : '未推送',
+      erpPostingStatus: isDay2OrLater ? '已记账' : '未确认',
       periodStatus: '开放',
+      tradeId: isDay2OrLater ? 'TRD-20260218-S01-001' : undefined,
+      erpVoucherId: isDay2OrLater ? '886' : undefined,
+      officialVoucherNo: isDay2OrLater ? '记-202602-0189' : undefined,
+      erpReceiptNote: isDay2OrLater
+        ? '财务已核实 ERP 正式记账（记-202602-0189）；02-20 补款 $100 已关联核销同一笔应收'
+        : undefined,
       sourceBatchNo: 'AMZ-S01',
       sourceDocRefs: ['AMZ-S01', 'PAY-S01-0218', 'BNK-S01-0218'],
       relatedExceptionNo: 'EXC-20260218-S01',

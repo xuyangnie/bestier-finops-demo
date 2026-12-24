@@ -6,11 +6,14 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CloudDownload,
   Download,
   FileSearch,
   FileSpreadsheet,
   GitBranch,
+  Loader2,
   MoreHorizontal,
+  RefreshCw,
   Scale,
   Search as SearchIcon,
   ShieldAlert,
@@ -116,6 +119,18 @@ export function ReportsPage() {
   const [handoffChannel, setHandoffChannel] = useState<string>('ALL')
   const [handoffDiffOnly, setHandoffDiffOnly] = useState<boolean>(false)
 
+  // Manual re-reconciliation & bill re-fetch state
+  const [runningRowIds, setRunningRowIds] = useState<Record<string, boolean>>(
+    {}
+  )
+  const [fetchedChannelIds, setFetchedChannelIds] = useState<
+    Record<string, boolean>
+  >({})
+  const [rerunTimeByRow, setRerunTimeByRow] = useState<Record<string, string>>(
+    {}
+  )
+  const [batchRerunning, setBatchRerunning] = useState(false)
+
   // Overview search & column visibility
   const [overviewSearch, setOverviewSearch] = useState('')
   const [visibleCols, setVisibleCols] = useState<
@@ -144,16 +159,118 @@ export function ReportsPage() {
   )
 
   const filteredOverviewRows = useMemo(() => {
+    const hydratedRows = snapshot.overviewRows.map((row) => {
+      if (row.completenessStatus === '待取数' && fetchedChannelIds[row.id]) {
+        return {
+          ...row,
+          completenessStatus: '账单齐全' as const,
+          completenessDetail:
+            '已手工补拉缺失平台账单并通过 4/4 完整性校验（文件齐全、去重、明细=汇总、Schema 解析）',
+          bizMatchedCount: 12,
+          bizDiffCount: 0,
+          bizStatusLabel: '12 笔全部对平',
+          settleMatchedCount: 12,
+          settleDiffCount: 0,
+          settleStatusLabel: '12 笔结算对平',
+          fundingMatchedCount: 2,
+          fundingPendingOrDiffCount: 0,
+          fundingStatusLabel: '2 笔银行流水全部对平',
+          note: `已补拉账单并完成重新对账${rerunTimeByRow[row.id] ? `（${rerunTimeByRow[row.id]}）` : ''}`,
+        }
+      }
+      if (rerunTimeByRow[row.id]) {
+        return {
+          ...row,
+          note: `${row.note} · 已于 ${rerunTimeByRow[row.id]} 手工重跑`,
+        }
+      }
+      return row
+    })
+
     const q = overviewSearch.trim().toLowerCase()
-    if (!q) return snapshot.overviewRows
-    return snapshot.overviewRows.filter(
+    if (!q) return hydratedRows
+    return hydratedRows.filter(
       (r) =>
         r.channel.toLowerCase().includes(q) ||
         r.entity.toLowerCase().includes(q) ||
         r.completenessStatus.toLowerCase().includes(q) ||
         r.note.toLowerCase().includes(q)
     )
-  }, [snapshot.overviewRows, overviewSearch])
+  }, [snapshot.overviewRows, overviewSearch, fetchedChannelIds, rerunTimeByRow])
+
+  const formatNowHm = () => {
+    const d = new Date()
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+  }
+
+  const handleRerunChannel = (row: (typeof filteredOverviewRows)[number]) => {
+    if (runningRowIds[row.id]) return
+
+    if (row.completenessStatus === '校验阻断') {
+      toast.error(`${row.channel} 存在账单完整性阻断，禁止直接重跑对账`, {
+        duration: 3200,
+        description:
+          '上游存在未注册字段或汇总校验未通过，请先前往「原始账单管理」处理门禁拦截后再触发对账。',
+      })
+      return
+    }
+
+    setRunningRowIds((prev) => ({ ...prev, [row.id]: true }))
+
+    if (row.completenessStatus === '待取数') {
+      window.setTimeout(() => {
+        const ts = formatNowHm()
+        setFetchedChannelIds((prev) => ({ ...prev, [row.id]: true }))
+        setRerunTimeByRow((prev) => ({ ...prev, [row.id]: ts }))
+        setRunningRowIds((prev) => ({ ...prev, [row.id]: false }))
+        toast.success(`${row.channel} 已补拉缺失账单并完成重新对账`, {
+          duration: 3000,
+          description:
+            '4/4 完整性校验通过，三层对账均已对平（未产生伪单边差异）。',
+        })
+      }, 750)
+      return
+    }
+
+    window.setTimeout(() => {
+      const ts = formatNowHm()
+      setRerunTimeByRow((prev) => ({ ...prev, [row.id]: ts }))
+      setRunningRowIds((prev) => ({ ...prev, [row.id]: false }))
+      toast.success(`${row.channel}（${periodLabel}）重新对账完成`, {
+        duration: 2800,
+        description:
+          '已按上游最新数据完成幂等重跑，保留既有申诉与已闭环记录，不重复生成差异单。',
+      })
+    }, 650)
+  }
+
+  const handleBatchRerun = () => {
+    if (batchRerunning) return
+    setBatchRerunning(true)
+    const eligible = filteredOverviewRows.filter(
+      (r) => r.completenessStatus === '账单齐全'
+    )
+    const skipped = filteredOverviewRows.filter(
+      (r) => r.completenessStatus !== '账单齐全'
+    )
+
+    window.setTimeout(() => {
+      const ts = formatNowHm()
+      setRerunTimeByRow((prev) => {
+        const next = { ...prev }
+        for (const r of eligible) next[r.id] = ts
+        return next
+      })
+      setBatchRerunning(false)
+      toast.success(`已完成 ${eligible.length} 个账单齐全渠道的重新对账`, {
+        duration: 3000,
+        description:
+          skipped.length > 0
+            ? `已自动跳过 ${skipped.length} 个「待取数 / 校验阻断」渠道（${skipped.map((s) => s.channel).join('、')}），防止产生伪单边差异。`
+            : '所有渠道均已完成幂等重跑。',
+      })
+    }, 700)
+  }
 
   const kpiCounts = useMemo(() => {
     const bizMatched = snapshot.businessRecords.filter(
@@ -483,18 +600,34 @@ export function ReportsPage() {
                 />
               </div>
 
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1.5 text-xs'
-                  >
-                    <MixerHorizontalIcon className='h-3.5 w-3.5' />
-                    列设置
-                  </Button>
-                </DropdownMenuTrigger>
+              <div className='flex items-center gap-2'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  className='h-8 gap-1.5 text-xs'
+                  disabled={batchRerunning}
+                  onClick={handleBatchRerun}
+                >
+                  {batchRerunning ? (
+                    <Loader2 className='h-3.5 w-3.5 animate-spin' />
+                  ) : (
+                    <RefreshCw className='h-3.5 w-3.5' />
+                  )}
+                  {batchRerunning ? '重新对账中...' : '重新对账'}
+                </Button>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      className='h-8 gap-1.5 text-xs'
+                    >
+                      <MixerHorizontalIcon className='h-3.5 w-3.5' />
+                      列设置
+                    </Button>
+                  </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' className='w-44'>
                   <DropdownMenuLabel className='text-xs'>
                     显示列
@@ -514,6 +647,7 @@ export function ReportsPage() {
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              </div>
             </div>
 
             {/* Overview Channel × 3-Layer Table */}
@@ -541,7 +675,9 @@ export function ReportsPage() {
                         <TableHead className='text-right'>超 7 天未平</TableHead>
                       )}
                       {visibleCols.note && <TableHead>说明</TableHead>}
-                      <TableHead className='text-right'>操作</TableHead>
+                      <TableHead className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
+                        操作
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -772,7 +908,7 @@ export function ReportsPage() {
                               </Tooltip>
                             </TableCell>
                           )}
-                          <TableCell className='text-right'>
+                          <TableCell className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
@@ -782,10 +918,36 @@ export function ReportsPage() {
                                   className='h-8 w-8'
                                   aria-label='操作'
                                 >
-                                  <MoreHorizontal className='h-4 w-4' />
+                                  {runningRowIds[row.id] ? (
+                                    <Loader2 className='h-4 w-4 animate-spin text-primary' />
+                                  ) : (
+                                    <MoreHorizontal className='h-4 w-4' />
+                                  )}
                                 </Button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align='end' className='w-48'>
+                              <DropdownMenuContent align='end' className='w-52'>
+                                <DropdownMenuItem
+                                  disabled={Boolean(runningRowIds[row.id])}
+                                  onClick={() => handleRerunChannel(row)}
+                                >
+                                  {isWaiting ? (
+                                    <>
+                                      <CloudDownload className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                      拉取缺失账单并重跑
+                                    </>
+                                  ) : isBlocked ? (
+                                    <>
+                                      <RefreshCw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                      重新校验并重跑（门禁）
+                                    </>
+                                  ) : (
+                                    <>
+                                      <RefreshCw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                      重新对账
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
                                 {row.channel === 'Amazon US' && (
                                   <DropdownMenuItem
                                     onClick={() =>

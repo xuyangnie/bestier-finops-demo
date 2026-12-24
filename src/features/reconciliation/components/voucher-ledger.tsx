@@ -517,6 +517,14 @@ export function VoucherLedger({
     toast.success(`凭证 ${voucher.voucherNo} 已重新提交平台审核`)
   }
 
+  const deriveDeterministicErpId = (voucherNo: string, offset = 0): string => {
+    let hash = 0
+    for (let i = 0; i < voucherNo.length; i += 1) {
+      hash = (hash * 31 + voucherNo.charCodeAt(i)) % 89
+    }
+    return String(884 + ((hash + offset) % 89))
+  }
+
   const handleAsyncPushErp = (voucher: LedgerVoucher) => {
     if (
       voucher.periodStatus === '关闭' ||
@@ -530,6 +538,8 @@ export function VoucherLedger({
     const generatedTradeId =
       voucher.tradeId ||
       `TRD-${voucher.postingDate.replace(/-/g, '')}-${voucher.voucherNo.slice(-3)}-${String(Date.now()).slice(-3)}`
+    const assignedErpId =
+      voucher.erpVoucherId || deriveDeterministicErpId(voucher.voucherNo)
 
     onUpdateVoucher(voucher.id, (v) => ({
       ...v,
@@ -552,10 +562,9 @@ export function VoucherLedger({
       onUpdateVoucher(voucher.id, (v) => ({
         ...v,
         deliveryStatus: '已接收',
-        erpVoucherId: '884',
+        erpVoucherId: assignedErpId,
         erpPostingStatus: '未确认',
-        erpReceiptNote:
-          'ERP 异步接口返回新增成功（ID 884），尚未取得正式记账字号；关联差异保持原状态不自动清账，需财务核实记账。',
+        erpReceiptNote: `ERP 异步接口返回新增成功（ID ${assignedErpId}），尚未取得正式记账字号；关联差异保持原状态不自动清账，需财务核实记账。`,
         flowLogs: [
           ...v.flowLogs,
           {
@@ -563,11 +572,12 @@ export function VoucherLedger({
             time: nowTimestamp(),
             actor: '系统异步推送',
             action: '收到 ERP 异步回执（已创建）',
-            detail: `请求号 ${generatedTradeId} 返回 ERP 凭证 ID 884；仅代表接口新增成功，仍需财务核实记账`,
+            detail: `请求号 ${generatedTradeId} 返回 ERP 凭证 ID ${assignedErpId}；仅代表接口新增成功，仍需财务核实记账`,
           },
         ],
       }))
-      toast.success('ERP 已创建 · ID 884（模拟）', {
+      toast.success(`ERP 已创建 · ID ${assignedErpId}（模拟）`, {
+        duration: 2800,
         description: '差异仍保持原状态不自动清账，需财务核实记账。',
       })
     }, 800)
@@ -634,13 +644,18 @@ export function VoucherLedger({
     setQueryingVoucherId(voucher.id)
     const tradeId = voucher.tradeId ?? 'TRD-UNKNOWN'
 
+    const resolvedErpId =
+      voucher.voucherNo === 'VCH-20260218-009'
+        ? '891'
+        : voucher.erpVoucherId || deriveDeterministicErpId(voucher.voucherNo, 7)
+
     const timerId = window.setTimeout(() => {
       onUpdateVoucher(voucher.id, (v) => ({
         ...v,
         deliveryStatus: '已接收',
-        erpVoucherId: '891',
+        erpVoucherId: resolvedErpId,
         erpPostingStatus: '未确认',
-        erpReceiptNote: `按原请求编号 ${tradeId} 查明 ERP 已落单（ID 891），未生成第二张重复凭证；待财务核实记账。`,
+        erpReceiptNote: `按原请求编号 ${tradeId} 查明 ERP 已落单（ID ${resolvedErpId}），未生成第二张重复凭证；待财务核实记账。`,
         flowLogs: [
           ...v.flowLogs,
           {
@@ -648,12 +663,13 @@ export function VoucherLedger({
             time: nowTimestamp(),
             actor: '系统幂等查询',
             action: '按原请求号查明 ERP 已落单',
-            detail: `原请求号 ${tradeId} 对应 ERP 凭证 ID 891，已直接同步为「已接收」，未产生重复凭证`,
+            detail: `原请求号 ${tradeId} 对应 ERP 凭证 ID ${resolvedErpId}，已直接同步为「已接收」，未产生重复凭证`,
           },
         ],
       }))
       setQueryingVoucherId((curr) => (curr === voucher.id ? null : curr))
-      toast.success('已查明 ERP 落单结果 · ID 891', {
+      toast.success(`已查明 ERP 落单结果 · ID ${resolvedErpId}`, {
+        duration: 2800,
         description: `复用原请求号 ${tradeId} 确认已创建，避免生成重复凭证。`,
       })
     }, 800)
@@ -817,7 +833,7 @@ export function VoucherLedger({
                 {visibleCols.diff && (
                   <TableHead className='whitespace-nowrap'>关联差异</TableHead>
                 )}
-                <TableHead className='w-[56px] whitespace-nowrap text-right'>
+                <TableHead className='sticky right-0 w-[56px] whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
                   操作
                 </TableHead>
               </TableRow>
@@ -945,7 +961,7 @@ export function VoucherLedger({
                         </TableCell>
                       )}
                       <TableCell
-                        className='whitespace-nowrap text-right'
+                        className='sticky right-0 whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>
