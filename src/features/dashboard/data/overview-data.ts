@@ -1,5 +1,297 @@
 export type PeriodKey = '2026-02' | '2026-01'
+export type TimeRangeKey = 'last_6m' | 'last_3m' | '2026-02' | '2026-01'
 export type PeriodReleaseStatus = 'provisional' | 'closed'
+
+export interface TrendPoint {
+  label: string
+  gmv: number
+  netSales: number
+  netProfit: number
+  isProvisional?: boolean
+}
+
+/** 各月基准权重（相对于 2026-02），真实体现跨境家居 Q4 黑五/圣诞旺季 -> 1月回落 -> 2月企稳 */
+const MONTHLY_WEIGHTS: Array<{
+  label: string
+  factor: number
+  profitFactor: number
+  isProvisional?: boolean
+}> = [
+  { label: '2025-09', factor: 0.86, profitFactor: 0.84 },
+  { label: '2025-10', factor: 0.94, profitFactor: 0.91 },
+  { label: '2025-11', factor: 1.32, profitFactor: 1.24 },
+  { label: '2025-12', factor: 1.18, profitFactor: 1.15 },
+  { label: '2026-01', factor: 0.94, profitFactor: 0.91 },
+  { label: '2026-02', factor: 1.0, profitFactor: 1.0, isProvisional: true },
+]
+
+/** 单月按周拆解权重（W1~W4 合计 = 1.0） */
+const WEEKLY_SPLITS = [
+  { label: 'W1', factor: 0.24, profitFactor: 0.23 },
+  { label: 'W2', factor: 0.27, profitFactor: 0.28 },
+  { label: 'W3', factor: 0.26, profitFactor: 0.26 },
+  { label: 'W4', factor: 0.23, profitFactor: 0.23 },
+]
+
+export const TIME_RANGE_OPTIONS: Array<{
+  value: TimeRangeKey
+  label: string
+  shortLabel: string
+}> = [
+  { value: 'last_6m', label: '近 6 个月 (2025-09 ~ 2026-02)', shortLabel: '近 6 个月' },
+  { value: 'last_3m', label: '近 3 个月 (2025-12 ~ 2026-02)', shortLabel: '近 3 个月' },
+  { value: '2026-02', label: '2026-02（本月暂估 · 按周）', shortLabel: '2026-02 本月' },
+  { value: '2026-01', label: '2026-01（上月已关账 · 按周）', shortLabel: '2026-01 上月' },
+]
+
+export function getRangeMultiplier(range: TimeRangeKey): number {
+  if (range === 'last_6m') {
+    return MONTHLY_WEIGHTS.reduce((s, m) => s + m.factor, 0)
+  }
+  if (range === 'last_3m') {
+    return MONTHLY_WEIGHTS.slice(-3).reduce((s, m) => s + m.factor, 0)
+  }
+  return 1
+}
+
+export interface DatePresetOption {
+  id: 'last_7d' | 'last_30d' | 'this_month' | 'last_month' | 'last_3m' | 'last_6m'
+  label: string
+  from: Date
+  to: Date
+}
+
+export const DATE_RANGE_PRESETS: DatePresetOption[] = [
+  {
+    id: 'last_7d',
+    label: '近 7 天',
+    from: new Date(2026, 1, 22),
+    to: new Date(2026, 1, 28),
+  },
+  {
+    id: 'last_30d',
+    label: '近 30 天',
+    from: new Date(2026, 0, 30),
+    to: new Date(2026, 1, 28),
+  },
+  {
+    id: 'this_month',
+    label: '本月（2026-02）',
+    from: new Date(2026, 1, 1),
+    to: new Date(2026, 1, 28),
+  },
+  {
+    id: 'last_month',
+    label: '上月（2026-01 已关账）',
+    from: new Date(2026, 0, 1),
+    to: new Date(2026, 0, 31),
+  },
+  {
+    id: 'last_3m',
+    label: '近 3 个月',
+    from: new Date(2025, 11, 1),
+    to: new Date(2026, 1, 28),
+  },
+  {
+    id: 'last_6m',
+    label: '近 6 个月',
+    from: new Date(2025, 8, 1),
+    to: new Date(2026, 1, 28),
+  },
+]
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+export function formatDateYMD(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+export function calcDaysInclusive(from: Date, to: Date): number {
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime()
+  const end = new Date(to.getFullYear(), to.getMonth(), to.getDate()).getTime()
+  return Math.max(1, Math.round((end - start) / 86400000) + 1)
+}
+
+/** 按任意起止日期动态生成按天 / 按周 / 按月趋势点与区间汇总倍率 */
+export function buildDateRangeAnalytics(
+  from: Date,
+  to: Date,
+  mode: ChannelMode,
+  fxRate: number
+): {
+  points: TrendPoint[]
+  granularityLabel: '按天' | '按周' | '按月'
+  rangeMultiplier: number
+  basePeriod: PeriodKey
+} {
+  const days = calcDaysInclusive(from, to)
+  const isJanOnly =
+    from.getFullYear() === 2026 &&
+    from.getMonth() === 0 &&
+    to.getFullYear() === 2026 &&
+    to.getMonth() === 0
+  const basePeriod: PeriodKey = isJanOnly ? '2026-01' : '2026-02'
+  const base = aggregateMetrics(PERIOD_DATASETS[basePeriod], mode)
+
+  // <= 14 天：精确按天展示
+  if (days <= 14) {
+    const dailyGmv = base.gmv / 28
+    const dailyNet = base.netSales / 28
+    const dailyProfit = base.netProfit / 28
+    const points: TrendPoint[] = []
+    let factorSum = 0
+
+    for (let i = 0; i < days; i++) {
+      const cur = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)
+      const dow = cur.getDay()
+      // 家具电商周末略高、周中平稳的真实日波浪
+      const wave =
+        dow === 0 || dow === 6
+          ? 1.12
+          : dow === 1
+            ? 0.96
+            : dow === 5
+              ? 1.05
+              : 0.94 + ((cur.getDate() % 5) * 0.025)
+      factorSum += wave
+      points.push({
+        label: `${pad2(cur.getMonth() + 1)}-${pad2(cur.getDate())}`,
+        gmv: Math.round(dailyGmv * wave * fxRate),
+        netSales: Math.round(dailyNet * wave * fxRate),
+        netProfit: Math.round(dailyProfit * (wave * 0.98) * fxRate),
+        isProvisional: cur.getFullYear() === 2026 && cur.getMonth() === 1,
+      })
+    }
+
+    return {
+      points,
+      granularityLabel: '按天',
+      rangeMultiplier: factorSum / 28,
+      basePeriod,
+    }
+  }
+
+  // 15 ~ 45 天：按周展示
+  if (days <= 45) {
+    const weeks = Math.max(2, Math.min(6, Math.ceil(days / 7)))
+    const points: TrendPoint[] = []
+    const scale = days / 28
+    let sumWeight = 0
+    const weights = Array.from({ length: weeks }, (_, idx) => {
+      const w = 0.92 + ((idx * 3 + 1) % 5) * 0.045
+      sumWeight += w
+      return w
+    })
+
+    for (let i = 0; i < weeks; i++) {
+      const startD = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i * 7)
+      const ratio = (weights[i] / sumWeight) * scale
+      points.push({
+        label: `${pad2(startD.getMonth() + 1)}/${pad2(startD.getDate())} 周`,
+        gmv: Math.round(base.gmv * ratio * fxRate),
+        netSales: Math.round(base.netSales * ratio * fxRate),
+        netProfit: Math.round(base.netProfit * ratio * fxRate),
+        isProvisional: !isJanOnly && i === weeks - 1,
+      })
+    }
+
+    return {
+      points,
+      granularityLabel: '按周',
+      rangeMultiplier: scale,
+      basePeriod,
+    }
+  }
+
+  // > 45 天：按月展示
+  const is3m = days <= 110
+  const slice = is3m ? MONTHLY_WEIGHTS.slice(-3) : MONTHLY_WEIGHTS
+  const febBase = aggregateMetrics(PERIOD_DATASETS['2026-02'], mode)
+  const janBase = aggregateMetrics(PERIOD_DATASETS['2026-01'], mode)
+  const rangeMultiplier = slice.reduce((s, m) => s + m.factor, 0)
+
+  const points: TrendPoint[] = slice.map((m) => {
+    if (m.label === '2026-02') {
+      return {
+        label: m.label,
+        gmv: Math.round(febBase.gmv * fxRate),
+        netSales: Math.round(febBase.netSales * fxRate),
+        netProfit: Math.round(febBase.netProfit * fxRate),
+        isProvisional: true,
+      }
+    }
+    if (m.label === '2026-01') {
+      return {
+        label: m.label,
+        gmv: Math.round(janBase.gmv * fxRate),
+        netSales: Math.round(janBase.netSales * fxRate),
+        netProfit: Math.round(janBase.netProfit * fxRate),
+      }
+    }
+    return {
+      label: m.label,
+      gmv: Math.round(febBase.gmv * m.factor * fxRate),
+      netSales: Math.round(febBase.netSales * m.factor * fxRate),
+      netProfit: Math.round(febBase.netProfit * m.profitFactor * fxRate),
+    }
+  })
+
+  return {
+    points,
+    granularityLabel: '按月',
+    rangeMultiplier,
+    basePeriod: '2026-02',
+  }
+}
+
+export function buildTrendSeries(
+  range: TimeRangeKey,
+  mode: ChannelMode,
+  fxRate: number
+): TrendPoint[] {
+  if (range === '2026-02' || range === '2026-01') {
+    const base = aggregateMetrics(PERIOD_DATASETS[range], mode)
+    return WEEKLY_SPLITS.map((w, idx) => ({
+      label: `${range} ${w.label}`,
+      gmv: Math.round(base.gmv * w.factor * fxRate),
+      netSales: Math.round(base.netSales * w.factor * fxRate),
+      netProfit: Math.round(base.netProfit * w.profitFactor * fxRate),
+      isProvisional: range === '2026-02' && idx === 3,
+    }))
+  }
+
+  const febBase = aggregateMetrics(PERIOD_DATASETS['2026-02'], mode)
+  const janBase = aggregateMetrics(PERIOD_DATASETS['2026-01'], mode)
+  const slice = range === 'last_3m' ? MONTHLY_WEIGHTS.slice(-3) : MONTHLY_WEIGHTS
+
+  return slice.map((m) => {
+    if (m.label === '2026-02') {
+      return {
+        label: m.label,
+        gmv: Math.round(febBase.gmv * fxRate),
+        netSales: Math.round(febBase.netSales * fxRate),
+        netProfit: Math.round(febBase.netProfit * fxRate),
+        isProvisional: true,
+      }
+    }
+    if (m.label === '2026-01') {
+      return {
+        label: m.label,
+        gmv: Math.round(janBase.gmv * fxRate),
+        netSales: Math.round(janBase.netSales * fxRate),
+        netProfit: Math.round(janBase.netProfit * fxRate),
+      }
+    }
+    return {
+      label: m.label,
+      gmv: Math.round(febBase.gmv * m.factor * fxRate),
+      netSales: Math.round(febBase.netSales * m.factor * fxRate),
+      netProfit: Math.round(febBase.netProfit * m.profitFactor * fxRate),
+    }
+  })
+}
 export type ConcreteMode = '3P' | 'DSV' | 'DI' | 'DTC'
 export type ChannelMode = 'ALL' | ConcreteMode
 export type Currency = 'USD' | 'RMB'

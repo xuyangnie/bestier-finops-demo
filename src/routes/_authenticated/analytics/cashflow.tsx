@@ -13,6 +13,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
@@ -279,8 +280,8 @@ function CashflowPage() {
 
         {/* 主聚焦区 1：平台回款拆解图 */}
         <Card className='shadow-xs'>
-          <CardHeader className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
-            <div>
+          <CardHeader className='flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between'>
+            <div className='min-w-0'>
               <CardTitle className='text-base font-semibold'>
                 平台回款拆解（总销售 → 实际净回款）
               </CardTitle>
@@ -288,27 +289,27 @@ function CashflowPage() {
                 解释“卖了 $1,480,000 为何实际净回款只有 $864,320（58.4%）”：平台在放款前已直接扣除佣金、广告、尾程、退款与预留金。
               </CardDescription>
             </div>
-            <div className='flex flex-wrap items-center gap-3 text-xs text-muted-foreground'>
-              <span className='inline-flex items-center gap-1.5'>
+            <div className='flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+              <span className='inline-flex items-center gap-1.5 whitespace-nowrap'>
                 <span className='h-2.5 w-2.5 rounded-xs bg-slate-700 dark:bg-slate-300' />
                 总销售额
               </span>
-              <span className='inline-flex items-center gap-1.5'>
+              <span className='inline-flex items-center gap-1.5 whitespace-nowrap'>
                 <span className='h-2.5 w-2.5 rounded-xs bg-rose-500/85' />
                 平台扣减项 (-41.6%)
               </span>
-              <span className='inline-flex items-center gap-1.5'>
+              <span className='inline-flex items-center gap-1.5 whitespace-nowrap'>
                 <span className='h-2.5 w-2.5 rounded-xs bg-emerald-500' />
                 实际净回款 (58.4%)
               </span>
             </div>
           </CardHeader>
           <CardContent>
-            <div className='h-[280px] w-full'>
+            <div className='h-[300px] w-full'>
               <ResponsiveContainer width='100%' height='100%'>
                 <BarChart
                   data={PAYOUT_WATERFALL_STEPS}
-                  margin={{ top: 12, right: 16, left: 8, bottom: 4 }}
+                  margin={{ top: 26, right: 16, left: 8, bottom: 4 }}
                   barCategoryGap='24%'
                 >
                   <CartesianGrid
@@ -348,6 +349,21 @@ function CashflowPage() {
                     radius={[4, 4, 4, 4]}
                     maxBarSize={54}
                   >
+                    <LabelList
+                      dataKey='rawAmount'
+                      position='top'
+                      offset={8}
+                      formatter={(val: unknown) => {
+                        const n = Number(val)
+                        if (Number.isNaN(n)) return ''
+                        const sign = n < 0 ? '-' : ''
+                        const abs = Math.abs(n)
+                        return abs >= 1000000
+                          ? `${sign}$${(abs / 1000000).toFixed(2)}M`
+                          : `${sign}$${Math.round(abs / 1000)}k`
+                      }}
+                      className='fill-foreground text-[11px] font-medium tabular-nums'
+                    />
                     {PAYOUT_WATERFALL_STEPS.map((step) => (
                       <Cell
                         key={step.name}
