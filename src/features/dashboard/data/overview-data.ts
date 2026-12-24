@@ -1,0 +1,641 @@
+export type PeriodKey = '2026-02' | '2026-01'
+export type PeriodReleaseStatus = 'provisional' | 'closed'
+export type ConcreteMode = '3P' | 'DSV' | 'DI' | 'DTC'
+export type ChannelMode = 'ALL' | ConcreteMode
+export type Currency = 'USD' | 'RMB'
+
+export const FX_RATE_USD_TO_RMB = 7.2
+export const FX_DISPLAY_NOTE =
+  '汇率切换仅作报表展示折算（月度统一记账汇率 1 USD = 7.20 RMB），不改变底层原币入账金额'
+
+export interface ModeMetrics {
+  mode: ConcreteMode
+  label: string
+  channels: string
+  highlight: string
+  settlementTerm: string
+  gmv: number
+  netSales: number
+  excludedTax: number
+  procurement: number
+  firstLeg: number
+  commission: number
+  lastMile: number
+  ads: number
+  afterSales: number
+  ar: number
+}
+
+export interface PeriodDataset {
+  period: PeriodKey
+  prevPeriod: string
+  label: string
+  releaseStatus: PeriodReleaseStatus
+  statusBadgeText: string
+  exportButtonLabel: string
+  alertTitle: string
+  alertDescription: string
+  reconActionLabel: string
+  exchangeRateNote: string
+  modes: Record<ConcreteMode, ModeMetrics>
+  /** 上一期基数（用于计算环比，2026-02 对标 2026-01，2026-01 对标 2025-12） */
+  prevTotals: Record<
+    ChannelMode,
+    {
+      netSales: number
+      grossProfit: number
+      netProfit: number
+      ar: number
+    }
+  >
+  reconExceptionCount: number
+  failedJobCount: number
+}
+
+export const MODE_ORDER: ConcreteMode[] = ['3P', 'DSV', 'DI', 'DTC']
+
+export const PERIOD_DATASETS: Record<PeriodKey, PeriodDataset> = {
+  '2026-02': {
+    period: '2026-02',
+    prevPeriod: '2026-01',
+    label: '2026-02（暂估快照）',
+    releaseStatus: 'provisional',
+    statusBadgeText:
+      '2026-02 暂估快照（Wayfair DSV 同步阻断，暂沿用 02-23 快照，未正式发布）',
+    exportButtonLabel: '导出暂估简报（非正式）',
+    alertTitle:
+      '2026-02 暂估快照（Wayfair DSV 同步阻断，暂沿用 02-23 快照，未正式发布）',
+    alertDescription:
+      '调度任务 job_wayfair_dsv_settlement_sync 失败已阻断 Wayfair DSV 正式出表，且存在 3 条未核销对账差异；正式版发布门禁已拦截，当前仅开放非正式暂估简报导出。',
+    reconActionLabel: '查看 3 条对账差异',
+    exchangeRateNote: FX_DISPLAY_NOTE,
+    reconExceptionCount: 3,
+    failedJobCount: 1,
+    modes: {
+      '3P': {
+        mode: '3P',
+        label: '3P 平台零售',
+        channels: 'Amazon US / Amazon EU / Walmart US',
+        highlight: '零售价高、体量最大，但佣金与广告占比重',
+        settlementTerm: '14 天滚动结算',
+        gmv: 824000,
+        netSales: 680000,
+        excludedTax: 54400,
+        procurement: 238000,
+        firstLeg: 74800,
+        commission: 102000,
+        lastMile: 108800,
+        ads: 68000,
+        afterSales: 20400,
+        ar: 112500,
+      },
+      DSV: {
+        mode: 'DSV',
+        label: 'DSV 商超代发',
+        channels: 'Wayfair US / Home Depot DSV / Walmart DSV',
+        highlight: '无高额站内广告，需严控尾程与破损索赔',
+        settlementTerm: 'Net 30 结算',
+        gmv: 390000,
+        netSales: 360000,
+        excludedTax: 0,
+        procurement: 169200,
+        firstLeg: 46800,
+        commission: 18000,
+        lastMile: 61200,
+        ads: 7200,
+        afterSales: 14400,
+        ar: 128400,
+      },
+      DI: {
+        mode: 'DI',
+        label: 'DI 商超直采',
+        channels: 'Walmart DI Vendor / Office Depot',
+        highlight: 'FOB 整柜供货价低，无尾程与广告，净利率最高',
+        settlementTerm: 'Net 60 账期',
+        gmv: 287000,
+        netSales: 280000,
+        excludedTax: 0,
+        procurement: 190400,
+        firstLeg: 16800,
+        commission: 5600,
+        lastMile: 0,
+        ads: 0,
+        afterSales: 2800,
+        ar: 215000,
+      },
+      DTC: {
+        mode: 'DTC',
+        label: 'DTC 独立站',
+        channels: 'Shopify + Google Ads',
+        highlight: '无平台高额佣金、毛利高，站外获客广告投入大',
+        settlementTerm: 'T+3 网关回款',
+        gmv: 191000,
+        netSales: 160000,
+        excludedTax: 11200,
+        procurement: 52800,
+        firstLeg: 17600,
+        commission: 4800,
+        lastMile: 25600,
+        ads: 32000,
+        afterSales: 4800,
+        ar: 14100,
+      },
+    },
+    prevTotals: {
+      ALL: {
+        netSales: 1390000,
+        grossProfit: 625800,
+        netProfit: 179100,
+        ar: 448200,
+      },
+      '3P': {
+        netSales: 645000,
+        grossProfit: 345075,
+        netProfit: 61275,
+        ar: 108400,
+      },
+      DSV: {
+        netSales: 340000,
+        grossProfit: 136000,
+        netProfit: 39100,
+        ar: 122800,
+      },
+      DI: {
+        netSales: 260000,
+        grossProfit: 65000,
+        netProfit: 57200,
+        ar: 204000,
+      },
+      DTC: {
+        netSales: 145000,
+        grossProfit: 79725,
+        netProfit: 21525,
+        ar: 13000,
+      },
+    },
+  },
+  '2026-01': {
+    period: '2026-01',
+    prevPeriod: '2025-12',
+    label: '2026-01（已关账正式版）',
+    releaseStatus: 'closed',
+    statusBadgeText: '2026-01 已关账正式版',
+    exportButtonLabel: '导出经营简报（正式版）',
+    alertTitle: '2026-01 已关账正式版 · 全链路任务已闭环',
+    alertDescription:
+      '2026-01 账期调度任务 0 失败并已完成关账发布；另有 1 条跨月售后补发/退款（AMZ-202601-8801）在 2026-02 结算单中持续跟踪。',
+    reconActionLabel: '查看 1 条跨月追溯对账',
+    exchangeRateNote: FX_DISPLAY_NOTE,
+    reconExceptionCount: 1,
+    failedJobCount: 0,
+    modes: {
+      '3P': {
+        mode: '3P',
+        label: '3P 平台零售',
+        channels: 'Amazon US / Amazon EU / Walmart US',
+        highlight: '零售价高、体量最大，但佣金与广告占比重',
+        settlementTerm: '14 天滚动结算',
+        gmv: 782000,
+        netSales: 645000,
+        excludedTax: 51600,
+        procurement: 228975,
+        firstLeg: 70950,
+        commission: 96750,
+        lastMile: 103200,
+        ads: 64500,
+        afterSales: 19350,
+        ar: 108400,
+      },
+      DSV: {
+        mode: 'DSV',
+        label: 'DSV 商超代发',
+        channels: 'Wayfair US / Home Depot DSV / Walmart DSV',
+        highlight: '无高额站内广告，需严控尾程与破损索赔',
+        settlementTerm: 'Net 30 结算',
+        gmv: 369000,
+        netSales: 340000,
+        excludedTax: 0,
+        procurement: 159800,
+        firstLeg: 44200,
+        commission: 17000,
+        lastMile: 57800,
+        ads: 6800,
+        afterSales: 15300,
+        ar: 122800,
+      },
+      DI: {
+        mode: 'DI',
+        label: 'DI 商超直采',
+        channels: 'Walmart DI Vendor / Office Depot',
+        highlight: 'FOB 整柜供货价低，无尾程与广告，净利率最高',
+        settlementTerm: 'Net 60 账期',
+        gmv: 267000,
+        netSales: 260000,
+        excludedTax: 0,
+        procurement: 179400,
+        firstLeg: 15600,
+        commission: 5200,
+        lastMile: 0,
+        ads: 0,
+        afterSales: 2600,
+        ar: 204000,
+      },
+      DTC: {
+        mode: 'DTC',
+        label: 'DTC 独立站',
+        channels: 'Shopify + Google Ads',
+        highlight: '无平台高额佣金、毛利高，站外获客广告投入大',
+        settlementTerm: 'T+3 网关回款',
+        gmv: 173000,
+        netSales: 145000,
+        excludedTax: 10150,
+        procurement: 49300,
+        firstLeg: 15975,
+        commission: 4350,
+        lastMile: 23200,
+        ads: 26300,
+        afterSales: 4350,
+        ar: 13000,
+      },
+    },
+    prevTotals: {
+      ALL: {
+        netSales: 1520000,
+        grossProfit: 688000,
+        netProfit: 196500,
+        ar: 492000,
+      },
+      '3P': {
+        netSales: 720000,
+        grossProfit: 388800,
+        netProfit: 71200,
+        ar: 132000,
+      },
+      DSV: {
+        netSales: 365000,
+        grossProfit: 146000,
+        netProfit: 42800,
+        ar: 135000,
+      },
+      DI: {
+        netSales: 275000,
+        grossProfit: 68750,
+        netProfit: 60500,
+        ar: 210000,
+      },
+      DTC: {
+        netSales: 160000,
+        grossProfit: 84450,
+        netProfit: 22000,
+        ar: 15000,
+      },
+    },
+  },
+}
+
+export interface AggregatedMetrics {
+  gmv: number
+  netSales: number
+  excludedTax: number
+  procurement: number
+  firstLeg: number
+  grossProfit: number
+  grossMargin: number
+  commission: number
+  lastMile: number
+  ads: number
+  afterSales: number
+  netProfit: number
+  netMargin: number
+  ar: number
+}
+
+export function computeModeMetrics(m: ModeMetrics): AggregatedMetrics {
+  const grossProfit = m.netSales - m.procurement - m.firstLeg
+  const netProfit =
+    grossProfit - m.commission - m.lastMile - m.ads - m.afterSales
+  return {
+    gmv: m.gmv,
+    netSales: m.netSales,
+    excludedTax: m.excludedTax,
+    procurement: m.procurement,
+    firstLeg: m.firstLeg,
+    grossProfit,
+    grossMargin: m.netSales > 0 ? (grossProfit / m.netSales) * 100 : 0,
+    commission: m.commission,
+    lastMile: m.lastMile,
+    ads: m.ads,
+    afterSales: m.afterSales,
+    netProfit,
+    netMargin: m.netSales > 0 ? (netProfit / m.netSales) * 100 : 0,
+    ar: m.ar,
+  }
+}
+
+export function aggregateMetrics(
+  dataset: PeriodDataset,
+  mode: ChannelMode
+): AggregatedMetrics {
+  if (mode !== 'ALL') {
+    return computeModeMetrics(dataset.modes[mode])
+  }
+
+  const list = MODE_ORDER.map((k) => dataset.modes[k])
+  const sum = list.reduce(
+    (acc, m) => ({
+      gmv: acc.gmv + m.gmv,
+      netSales: acc.netSales + m.netSales,
+      excludedTax: acc.excludedTax + m.excludedTax,
+      procurement: acc.procurement + m.procurement,
+      firstLeg: acc.firstLeg + m.firstLeg,
+      commission: acc.commission + m.commission,
+      lastMile: acc.lastMile + m.lastMile,
+      ads: acc.ads + m.ads,
+      afterSales: acc.afterSales + m.afterSales,
+      ar: acc.ar + m.ar,
+    }),
+    {
+      gmv: 0,
+      netSales: 0,
+      excludedTax: 0,
+      procurement: 0,
+      firstLeg: 0,
+      commission: 0,
+      lastMile: 0,
+      ads: 0,
+      afterSales: 0,
+      ar: 0,
+    }
+  )
+
+  const grossProfit = sum.netSales - sum.procurement - sum.firstLeg
+  const netProfit =
+    grossProfit - sum.commission - sum.lastMile - sum.ads - sum.afterSales
+
+  return {
+    ...sum,
+    grossProfit,
+    grossMargin: sum.netSales > 0 ? (grossProfit / sum.netSales) * 100 : 0,
+    netProfit,
+    netMargin: sum.netSales > 0 ? (netProfit / sum.netSales) * 100 : 0,
+  }
+}
+
+export interface WaterfallStep {
+  name: string
+  shortName: string
+  base: number
+  delta: number
+  rawAmount: number
+  ratioOfSales: number
+  type: 'start' | 'cost' | 'end'
+  note: string
+}
+
+export function buildWaterfallSteps(
+  metrics: AggregatedMetrics,
+  fxRate: number
+): WaterfallStep[] {
+  const s = (v: number) => Math.round(v * fxRate)
+  const netSales = s(metrics.netSales)
+  const procurement = s(metrics.procurement)
+  const firstLeg = s(metrics.firstLeg)
+  const commission = s(metrics.commission)
+  const lastMile = s(metrics.lastMile)
+  const ads = s(metrics.ads)
+  const afterSales = s(metrics.afterSales)
+  const netProfit =
+    netSales -
+    procurement -
+    firstLeg -
+    commission -
+    lastMile -
+    ads -
+    afterSales
+
+  const pct = (v: number) =>
+    netSales > 0 ? Number(((v / netSales) * 100).toFixed(1)) : 0
+
+  let running = netSales
+
+  const steps: WaterfallStep[] = [
+    {
+      name: '总净销售额',
+      shortName: '净销售额',
+      base: 0,
+      delta: netSales,
+      rawAmount: netSales,
+      ratioOfSales: 100,
+      type: 'start',
+      note: '已剔除 Sales Tax / VAT 价外税与销售折让',
+    },
+  ]
+
+  const costDefs: Array<{
+    name: string
+    shortName: string
+    amount: number
+    note: string
+  }> = [
+    {
+      name: '采购成本',
+      shortName: '采购成本',
+      amount: procurement,
+      note: '工厂采购成本（含拆箱 BOM 组合成本）',
+    },
+    {
+      name: '头程海运',
+      shortName: '头程海运',
+      amount: firstLeg,
+      note: '按单件体积 CBM 分摊的海运与清关费用',
+    },
+    {
+      name: '平台佣金/折让',
+      shortName: '佣金/折让',
+      amount: commission,
+      note: '3P 平台佣金、DSV/DI 商超折让与 DTC 网关费',
+    },
+    {
+      name: '海外仓尾程',
+      shortName: '海外仓尾程',
+      amount: lastMile,
+      note: '多包裹大件尾程派送与海外仓操作费（DI 为 0）',
+    },
+    {
+      name: '广告费',
+      shortName: '广告费',
+      amount: ads,
+      note: 'Amazon PPC / Google Ads 投放费（DI 为 0）',
+    },
+    {
+      name: '售后补发/退款',
+      shortName: '售后/退款',
+      amount: afterSales,
+      note: '含破损免费补发配件箱、跨月部分退款与 DSV 索赔',
+    },
+  ]
+
+  for (const item of costDefs) {
+    const next = running - item.amount
+    steps.push({
+      name: item.name,
+      shortName: item.shortName,
+      base: Math.max(next, 0),
+      delta: item.amount,
+      rawAmount: -item.amount,
+      ratioOfSales: pct(item.amount),
+      type: 'cost',
+      note: item.note,
+    })
+    running = next
+  }
+
+  steps.push({
+    name: '最终净利润',
+    shortName: '净利润',
+    base: 0,
+    delta: Math.max(netProfit, 0),
+    rawAmount: netProfit,
+    ratioOfSales: pct(netProfit),
+    type: 'end',
+    note: '扣减全链路成本与售后费用后的净经营利润',
+  })
+
+  return steps
+}
+
+export interface AlertItem {
+  id: string
+  code: string
+  title: string
+  channel: string
+  amountUsd?: number
+  description: string
+  severity: 'rose' | 'amber'
+  badge: string
+  to: '/reconciliation' | '/pipeline-monitor' | '/data-governance'
+  actionLabel: string
+  period: PeriodKey | 'BOTH'
+}
+
+export const OVERVIEW_ALERTS: AlertItem[] = [
+  {
+    id: 'amz-8801',
+    code: 'AMZ-202601-8801',
+    title: '跨月部分退款 + 破损补发',
+    channel: 'Amazon US · 3P',
+    amountUsd: -55,
+    description:
+      '2026-02-03 免费补发配件箱 PKG-8801-D（$25）及部分退款 REF-202602-104（-$30），结算单 SET-AMZ-202602-01 跨月扣减。',
+    severity: 'amber',
+    badge: '跨月对账',
+    to: '/reconciliation',
+    actionLabel: '查看对账单',
+    period: 'BOTH',
+  },
+  {
+    id: 'wfr-3319',
+    code: 'WFR-202602-3319',
+    title: 'Wayfair DSV 破损索赔扣款',
+    channel: 'Wayfair US · DSV',
+    amountUsd: -45,
+    description:
+      '商超结算单新增破损索赔扣款 -$45，尚未与海外仓理赔单匹配，待财务确认入账口径。',
+    severity: 'rose',
+    badge: '差异待确认',
+    to: '/reconciliation',
+    actionLabel: '去核销',
+    period: '2026-02',
+  },
+  {
+    id: 'job-wayfair',
+    code: 'job_wayfair_dsv_settlement_sync',
+    title: '调度任务解析失败（待 AI Check）',
+    channel: 'ODS → DWD 同步链路',
+    description:
+      'Wayfair 结算 CSV 新增 damage_allowance_usd 字段触发 Schema 校验中断，影响 DSV 日清。',
+    severity: 'rose',
+    badge: 'Job 失败',
+    to: '/pipeline-monitor',
+    actionLabel: '进入运维台',
+    period: '2026-02',
+  },
+  {
+    id: 'amz-9102',
+    code: 'AMZ-202602-9102',
+    title: '孤儿新品 SKU 映射缺失',
+    channel: 'Amazon US · 3P',
+    description:
+      '外部 ASIN B0D9NEW88X 未关联内部标准 SKU 与 CBM 体积，已被数据质量规则拦截。',
+    severity: 'amber',
+    badge: '映射缺失',
+    to: '/data-governance',
+    actionLabel: '补录映射',
+    period: '2026-02',
+  },
+]
+
+export function formatMoney(
+  usdAmount: number,
+  currency: Currency,
+  options?: { compact?: boolean; signed?: boolean }
+): string {
+  const rate = currency === 'RMB' ? FX_RATE_USD_TO_RMB : 1
+  const val = usdAmount * rate
+  const symbol = currency === 'RMB' ? '¥' : '$'
+  const abs = Math.abs(val)
+  const sign =
+    val < 0 ? '-' : options?.signed && val > 0 ? '+' : ''
+
+  if (options?.compact) {
+    if (currency === 'RMB') {
+      if (abs >= 10000) {
+        return `${sign}${symbol}${(abs / 10000).toFixed(1)}万`
+      }
+      return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+    }
+    if (abs >= 1000000) {
+      return `${sign}${symbol}${(abs / 1000000).toFixed(2)}M`
+    }
+    if (abs >= 1000) {
+      return `${sign}${symbol}${(abs / 1000).toFixed(0)}k`
+    }
+    return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+  }
+
+  return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+}
+
+export function formatConvertedMoney(
+  convertedAmount: number,
+  currency: Currency,
+  options?: { compact?: boolean; signed?: boolean }
+): string {
+  const symbol = currency === 'RMB' ? '¥' : '$'
+  const abs = Math.abs(convertedAmount)
+  const sign =
+    convertedAmount < 0 ? '-' : options?.signed && convertedAmount > 0 ? '+' : ''
+
+  if (options?.compact) {
+    if (currency === 'RMB') {
+      if (abs >= 10000) {
+        return `${sign}${symbol}${(abs / 10000).toFixed(1)}万`
+      }
+      return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+    }
+    if (abs >= 1000000) {
+      return `${sign}${symbol}${(abs / 1000000).toFixed(2)}M`
+    }
+    if (abs >= 1000) {
+      return `${sign}${symbol}${(abs / 1000).toFixed(0)}k`
+    }
+    return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+  }
+
+  return `${sign}${symbol}${Math.round(abs).toLocaleString('en-US')}`
+}
+
+export function calcMoMPercent(current: number, previous: number): number {
+  if (previous === 0) return 0
+  return ((current - previous) / Math.abs(previous)) * 100
+}

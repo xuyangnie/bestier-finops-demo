@@ -1,0 +1,144 @@
+import {
+  Activity,
+  Bot,
+  Building2,
+  Database,
+  Globe,
+  Layers,
+  LayoutDashboard,
+  Scale,
+  SlidersHorizontal,
+  TableProperties,
+} from 'lucide-react'
+import { type SidebarData } from '../types'
+
+export const sidebarData: SidebarData = {
+  user: {
+    name: '财务数据 PM',
+    email: 'finops@bestier.com',
+    avatar: './avatars/shadcn.jpg',
+  },
+  teams: [
+    {
+      name: 'Bestier FinOps',
+      logo: Globe,
+      logoSrc: './images/bestier-icon.png',
+      plan: '全球合并报表 · USD',
+    },
+    {
+      name: 'Bestier US LLC',
+      logo: Building2,
+      logoSrc: './images/bestier-icon.png',
+      plan: '北美主体 · 3P/DSV/DI',
+    },
+    {
+      name: '创昕空间 (CN)',
+      logo: Layers,
+      logoSrc: './images/bestier-icon.png',
+      plan: '国内主体 · 采购与中台',
+    },
+  ],
+  navGroups: [
+    {
+      title: '业财交付',
+      items: [
+        {
+          title: '经营分析',
+          icon: LayoutDashboard,
+          items: [
+            {
+              title: 'Overview',
+              url: '/',
+            },
+            {
+              title: '销售与广告',
+              url: '/analytics/sales-ads',
+            },
+            {
+              title: '库存与履约',
+              url: '/analytics/inventory',
+            },
+            {
+              title: '资金与回款',
+              url: '/analytics/cashflow',
+            },
+          ],
+        },
+        {
+          title: 'SKU 利润',
+          url: '/sku-profit',
+          icon: TableProperties,
+        },
+        {
+          title: '对账与凭证',
+          badge: '3',
+          icon: Scale,
+          items: [
+            {
+              title: '对账差异',
+              url: '/reconciliation/exceptions',
+              badge: '3',
+            },
+            {
+              title: 'AI 自动凭证',
+              url: '/reconciliation/vouchers',
+            },
+          ],
+        },
+        {
+          title: 'AI Copilot',
+          url: '/ai-copilot',
+          icon: Bot,
+        },
+      ],
+    },
+    {
+      title: '运维治理',
+      items: [
+        {
+          title: '配置中心',
+          icon: SlidersHorizontal,
+          items: [
+            {
+              title: '渠道连接器',
+              url: '/config-center/connectors',
+            },
+            {
+              title: 'SKU 与拆箱 BOM',
+              url: '/config-center/sku-bom',
+              badge: '1',
+            },
+            {
+              title: '汇率与分摊规则',
+              url: '/config-center/rules',
+            },
+          ],
+        },
+        {
+          title: '调度监控',
+          url: '/pipeline-monitor',
+          badge: '1',
+          icon: Activity,
+        },
+        {
+          title: '数据治理',
+          icon: Database,
+          items: [
+            {
+              title: '数仓血缘',
+              url: '/data-governance/lineage',
+            },
+            {
+              title: '数据字典',
+              url: '/data-governance/dictionary',
+            },
+            {
+              title: '口径与验收',
+              url: '/data-governance/metrics',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
