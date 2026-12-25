@@ -1,0 +1,1 @@
+function e(e,t=!1){let n=Math.abs(e).toLocaleString(`en-US`,{minimumFractionDigits:2,maximumFractionDigits:2});return e<0?`-$${n}`:t&&e>0?`+$${n}`:`$${n}`}export{e as t};

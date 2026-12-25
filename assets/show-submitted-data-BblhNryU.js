@@ -1,0 +1,1 @@
+import{Y as e,at as t}from"./index-BqwlxYBY.js";var n=t();function r(t,r=`You submitted the following values:`){e.message(r,{description:n.jsx(`pre`,{className:`mt-2 w-full overflow-x-auto rounded-md bg-slate-950 p-4`,children:n.jsx(`code`,{className:`text-white`,children:JSON.stringify(t,null,2)})})})}export{r as t};

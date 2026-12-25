@@ -1,0 +1,1 @@
+import{L as e,at as t}from"./index-BqwlxYBY.js";var n=t();function r({fixed:t,className:r,fluid:i,...a}){return n.jsx(`main`,{"data-layout":t?`fixed`:`auto`,className:e(`px-4 py-6`,t&&`flex grow flex-col overflow-hidden`,!i&&`@7xl/content:mx-auto @7xl/content:w-full @7xl/content:max-w-7xl`,r),...a})}export{r as t};
