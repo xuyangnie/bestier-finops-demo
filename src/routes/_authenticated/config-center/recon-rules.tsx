@@ -7,6 +7,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { ReconRulesTab } from '@/features/config-center/components/recon-rules-tab'
 import {
   INITIAL_RECON_RULES,
@@ -70,6 +71,10 @@ function ConfigCenterReconRulesPage() {
             >
               自动核销引擎就绪
             </Badge>
+            <BusinessFlowMoreButton
+              flowId='recon-rules'
+              currentNodeId='cfg-step-1'
+            />
           </div>
         </div>
 

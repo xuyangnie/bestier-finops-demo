@@ -7,6 +7,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { FxAllocationTab } from '@/features/config-center/components/fx-allocation-tab'
 import {
   INITIAL_ALLOCATION_RULES,
@@ -119,6 +120,10 @@ function ConfigCenterRulesPage() {
             >
               核算规则 {currentRuleVersion.version}
             </Badge>
+            <BusinessFlowMoreButton
+              flowId='fx-rules'
+              currentNodeId='cfg-step-1'
+            />
           </div>
         </div>
 

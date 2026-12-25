@@ -58,6 +58,8 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
+import { MetricInfoBadge } from '@/features/data-governance/components/metric-info-popover'
 import {
   ALLOCATION_RULES,
   type ChannelMode,
@@ -482,6 +484,10 @@ function SkuProfitLedgerPage() {
                 重置演示
               </Button>
             )}
+            <BusinessFlowMoreButton
+              flowId='sku-profit'
+              currentNodeId='sku-profit'
+            />
           </div>
         </div>
 
@@ -629,12 +635,26 @@ function SkuProfitLedgerPage() {
                 <TableHead className='text-xs'>模式</TableHead>
                 <TableHead className='text-xs'>渠道站点</TableHead>
                 <TableHead className='text-right text-xs'>销量</TableHead>
-                <TableHead className='text-right text-xs'>净销售额</TableHead>
+                <TableHead className='text-right text-xs'>
+                  <span className='inline-flex items-center justify-end gap-1'>
+                    净销售额
+                    <MetricInfoBadge
+                      metricId='metric_net_sales'
+                      currentValueDisplay={formatMoney(totals.netSales, currency)}
+                      contextNote={`当前为 ${DEFAULT_PERIOD} 账期 SKU 利润表筛选汇总（币种 ${currency}），下方例单 -30 仅代表单笔跨月退款对当期的影响`}
+                    />
+                  </span>
+                </TableHead>
                 {visibleCols.procurementCost && (
                   <TableHead className='text-right text-xs'>采购</TableHead>
                 )}
                 {visibleCols.firstMileFreight && (
-                  <TableHead className='text-right text-xs'>头程</TableHead>
+                  <TableHead className='text-right text-xs'>
+                    <span className='inline-flex items-center justify-end gap-1'>
+                      头程
+                      <MetricInfoBadge metricId='metric_cbm_freight' />
+                    </span>
+                  </TableHead>
                 )}
                 {visibleCols.commissionOrAllowance && (
                   <TableHead className='text-right text-xs'>佣金/折让</TableHead>
@@ -646,12 +666,26 @@ function SkuProfitLedgerPage() {
                   <TableHead className='text-right text-xs'>广告</TableHead>
                 )}
                 {visibleCols.afterSalesCost && (
-                  <TableHead className='text-right text-xs'>售后</TableHead>
+                  <TableHead className='text-right text-xs'>
+                    <span className='inline-flex items-center justify-end gap-1'>
+                      售后
+                      <MetricInfoBadge metricId='metric_reship_aftersale' />
+                    </span>
+                  </TableHead>
                 )}
                 {visibleCols.warehouseRent && (
                   <TableHead className='text-right text-xs'>海外仓租</TableHead>
                 )}
-                <TableHead className='text-right text-xs'>贡献利润</TableHead>
+                <TableHead className='text-right text-xs'>
+                  <span className='inline-flex items-center justify-end gap-1'>
+                    贡献利润
+                    <MetricInfoBadge
+                      metricId='metric_sku_net_profit'
+                      currentValueDisplay={formatMoney(totals.contributionProfit, currency, { signed: true })}
+                      contextNote={`当前为 ${DEFAULT_PERIOD} 账期经营口径 SKU 贡献利润筛选汇总（币种 ${currency}），未发布仓租与总部费用不含在内`}
+                    />
+                  </span>
+                </TableHead>
                 <TableHead className='text-right text-xs'>单件贡献</TableHead>
                 <TableHead className='text-right text-xs'>贡献率</TableHead>
                 <TableHead className='text-xs'>核算状态</TableHead>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   AlertTriangle,
@@ -15,6 +16,7 @@ import {
   HelpCircle,
   Link2,
   MoreHorizontal,
+  Scale,
   Search as SearchIcon,
   ShieldCheck,
   Sparkles,
@@ -62,6 +64,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+  DMN_INPUT_COLUMNS,
+  INITIAL_DMN_DECISIONS,
+  evaluateDecision,
+  formatCellDisplay,
+  getTemplateLabel,
+} from '@/features/config-center/dmn-decisions-data'
 import { formatUsd, getChannelBadgeClass } from '../utils'
 import {
   type DemoAsOfDate,
@@ -167,9 +176,59 @@ export function VoucherWorkbench({
     checkSummary: true,
   })
 
+  const navigate = useNavigate()
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null)
   const [showSamples, setShowSamples] = useState(false)
   const [showBranchHints, setShowBranchHints] = useState(false)
+  const [dmnExplainOpen, setDmnExplainOpen] = useState(false)
+
+  const refundDmnDecision = INITIAL_DMN_DECISIONS[0]
+  const refBDmnFacts = useMemo(() => {
+    if (refundScenario === 'default_2of2') {
+      if (refBOriginalFound) {
+        return {
+          evidenceOk: true,
+          originMatched: true,
+          normalAllowed: true,
+          suspenseApproved: false,
+        }
+      }
+      return {
+        evidenceOk: true,
+        originMatched: false,
+        normalAllowed: false,
+        suspenseApproved: true,
+      }
+    }
+    if (ctrlBEvidenceCompleted) {
+      return {
+        evidenceOk: true,
+        originMatched: false,
+        normalAllowed: false,
+        suspenseApproved: true,
+      }
+    }
+    return {
+      evidenceOk: false,
+      originMatched: false,
+      normalAllowed: false,
+      suspenseApproved: false,
+    }
+  }, [refundScenario, refBOriginalFound, ctrlBEvidenceCompleted])
+
+  const refBDmnResult = useMemo(
+    () =>
+      evaluateDecision(
+        {
+          id: refundDmnDecision.id,
+          version: refundDmnDecision.publishedVersion.version,
+          rules: refundDmnDecision.publishedVersion.rules,
+          inputColumns: refundDmnDecision.inputColumns,
+        },
+        refBDmnFacts
+      ),
+    [refundDmnDecision, refBDmnFacts]
+  )
 
   const toggleCol = (key: WorkbenchColKey) => {
     setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -653,6 +712,14 @@ export function VoucherWorkbench({
                                     ? '查看差异'
                                     : '预览并生成'}
                               </DropdownMenuItem>
+                              {batch.refundItems && (
+                                <DropdownMenuItem
+                                  onClick={() => setDmnExplainOpen(true)}
+                                >
+                                  <Scale className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                                  REF-B 为何这样处理
+                                </DropdownMenuItem>
+                              )}
                               {!batch.refundItems && existingVoucherId && (
                                 <DropdownMenuItem
                                   onClick={() =>
@@ -990,55 +1057,71 @@ export function VoucherWorkbench({
                                       </Badge>
                                     </TableCell>
                                     <TableCell className='text-right'>
-                                      {itemVoucherId ? (
-                                        <Button
-                                          type='button'
-                                          variant='outline'
-                                          size='sm'
-                                          className='h-7 px-2.5 text-xs'
-                                          onClick={() =>
-                                            onViewVoucher(itemVoucherId)
-                                          }
-                                        >
-                                          查看草稿
-                                        </Button>
-                                      ) : item.judgment === '待核实' ? (
-                                        <Button
-                                          type='button'
-                                          variant='outline'
-                                          size='sm'
-                                          className='h-7 px-2.5 text-xs'
-                                          onClick={() => {
-                                            onSetCtrlBEvidenceCompleted(true)
-                                            toast.success(
-                                              '已模拟补齐 REF-B 扣款证据并获批暂挂方案',
-                                              {
-                                                duration: 2800,
-                                                description:
-                                                  'REF-B 已转为「差异制证」，可仅针对剩余 B 生成草稿（不重复生成 A）。',
-                                              }
-                                            )
-                                          }}
-                                        >
-                                          模拟补齐依据
-                                        </Button>
-                                      ) : (
-                                        <Button
-                                          type='button'
-                                          variant='secondary'
-                                          size='sm'
-                                          className='h-7 px-2.5 text-xs'
-                                          onClick={() =>
-                                            onGenerateRefundItems(
-                                              selectedBatch,
-                                              [item],
-                                              refundScenario
-                                            )
-                                          }
-                                        >
-                                          单独生成草稿
-                                        </Button>
-                                      )}
+                                      <div className='flex items-center justify-end gap-1.5'>
+                                        {item.refundTxNo === 'REF-B' && (
+                                          <Button
+                                            type='button'
+                                            variant='ghost'
+                                            size='sm'
+                                            className='h-7 gap-1 px-2 text-xs text-primary'
+                                            onClick={() =>
+                                              setDmnExplainOpen(true)
+                                            }
+                                          >
+                                            <Scale className='h-3.5 w-3.5' />
+                                            为何这样处理
+                                          </Button>
+                                        )}
+                                        {itemVoucherId ? (
+                                          <Button
+                                            type='button'
+                                            variant='outline'
+                                            size='sm'
+                                            className='h-7 px-2.5 text-xs'
+                                            onClick={() =>
+                                              onViewVoucher(itemVoucherId)
+                                            }
+                                          >
+                                            查看草稿
+                                          </Button>
+                                        ) : item.judgment === '待核实' ? (
+                                          <Button
+                                            type='button'
+                                            variant='outline'
+                                            size='sm'
+                                            className='h-7 px-2.5 text-xs'
+                                            onClick={() => {
+                                              onSetCtrlBEvidenceCompleted(true)
+                                              toast.success(
+                                                '已模拟补齐 REF-B 扣款证据并获批暂挂方案',
+                                                {
+                                                  duration: 2800,
+                                                  description:
+                                                    'REF-B 已转为「差异制证」，可仅针对剩余 B 生成草稿（不重复生成 A）。',
+                                                }
+                                              )
+                                            }}
+                                          >
+                                            模拟补齐依据
+                                          </Button>
+                                        ) : (
+                                          <Button
+                                            type='button'
+                                            variant='secondary'
+                                            size='sm'
+                                            className='h-7 px-2.5 text-xs'
+                                            onClick={() =>
+                                              onGenerateRefundItems(
+                                                selectedBatch,
+                                                [item],
+                                                refundScenario
+                                              )
+                                            }
+                                          >
+                                            单独生成草稿
+                                          </Button>
+                                        )}
+                                      </div>
                                     </TableCell>
                                   </TableRow>
                                 )
@@ -1473,6 +1556,240 @@ export function VoucherWorkbench({
                 </>
               )
             })()}
+          </SheetContent>
+        </Sheet>
+
+        {/* 75vw Read-Only DMN Hit Detail Sheet for REF-B */}
+        <Sheet open={dmnExplainOpen} onOpenChange={setDmnExplainOpen}>
+          <SheetContent
+            side='right'
+            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
+          >
+            <SheetHeader className='border-b px-6 py-4 pe-12'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Badge variant='outline' className='font-mono text-xs'>
+                  REF-B · $40.00
+                </Badge>
+                <Badge variant='outline' className='font-mono text-xs'>
+                  {refundDmnDecision.id}
+                </Badge>
+                <Badge
+                  variant='outline'
+                  className='border-sky-500/30 bg-sky-500/10 text-xs text-sky-700 dark:text-sky-300'
+                >
+                  执行版本 {refundDmnDecision.publishedVersion.version} · 只读
+                </Badge>
+              </div>
+              <SheetTitle className='mt-1 text-lg'>
+                为何这样处理 · DMN 业务决策命中详情
+              </SheetTitle>
+              <SheetDescription>
+                {refundDmnDecision.name} · {refundDmnDecision.hitPolicyLabel} ·{' '}
+                {refundDmnDecision.entity} · {refundDmnDecision.channelScope}
+              </SheetDescription>
+            </SheetHeader>
+
+            <div className='flex-1 overflow-y-auto px-6 py-5'>
+              <div className='space-y-5'>
+                {/* Summary Result Banner */}
+                <div className='rounded-lg border bg-muted/20 p-4'>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <Badge variant='outline' className='font-mono text-xs'>
+                        命中行：{refBDmnResult.matchedRuleId ?? '拦截'}
+                      </Badge>
+                      <Badge
+                        variant='outline'
+                        className={getJudgmentBadgeClass(
+                          refBDmnResult.judgment
+                        )}
+                      >
+                        {refBDmnResult.judgment}
+                      </Badge>
+                      {refBDmnResult.templateId && (
+                        <Badge
+                          variant='outline'
+                          className='font-mono text-xs text-foreground'
+                        >
+                          模板：{refBDmnResult.templateId}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className='text-xs text-muted-foreground'>
+                      生效版本：{refBDmnResult.version}（
+                      {refundDmnDecision.publishedVersion.approvedBy}）
+                    </span>
+                  </div>
+                  <div className='mt-3 space-y-1 text-xs'>
+                    <div>
+                      <span className='font-semibold'>命中原因：</span>
+                      <span>{refBDmnResult.reason}</span>
+                    </div>
+                    <div>
+                      <span className='font-semibold'>处理模板：</span>
+                      <span className='text-muted-foreground'>
+                        {getTemplateLabel(refBDmnResult.templateId)}
+                      </span>
+                    </div>
+                    {refBDmnResult.detailNote && (
+                      <p className='pt-1 leading-relaxed text-muted-foreground'>
+                        {refBDmnResult.detailNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Input Facts Snapshot */}
+                <div className='space-y-2'>
+                  <div className='text-sm font-semibold'>
+                    本次评估输入事实快照（REF-B）
+                  </div>
+                  <div className='grid gap-3 sm:grid-cols-2'>
+                    {DMN_INPUT_COLUMNS.map((col) => {
+                      const val = refBDmnFacts[col.key]
+                      return (
+                        <div
+                          key={col.key}
+                          className='flex items-center justify-between gap-2 rounded-md border bg-sky-50/30 px-3.5 py-2.5 dark:bg-sky-950/20'
+                        >
+                          <div className='min-w-0'>
+                            <div className='text-xs font-medium'>
+                              {col.label}
+                              <span className='ml-1.5 font-mono text-[11px] text-muted-foreground'>
+                                {col.key}
+                              </span>
+                            </div>
+                            <div className='truncate text-[11px] text-muted-foreground'>
+                              {col.description}
+                            </div>
+                          </div>
+                          <Badge
+                            variant='outline'
+                            className={
+                              val
+                                ? 'shrink-0 border-sky-500/30 bg-sky-500/10 text-xs text-sky-700 dark:text-sky-300'
+                                : 'shrink-0 border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300'
+                            }
+                          >
+                            {val ? '是 (true)' : '否 (false)'}
+                          </Badge>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Read-only DMN Decision Table with Highlighted Matched Row */}
+                <div className='space-y-2'>
+                  <div className='text-sm font-semibold'>
+                    决策表命中路径对照（{refundDmnDecision.publishedVersion.version}{' '}
+                    只读快照）
+                  </div>
+                  <div className='overflow-x-auto rounded-md border'>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className='w-20 bg-muted/50 font-mono text-xs'>
+                            F · 行号
+                          </TableHead>
+                          {DMN_INPUT_COLUMNS.map((col) => (
+                            <TableHead
+                              key={col.key}
+                              className='bg-sky-50/60 text-center text-xs dark:bg-sky-950/30'
+                            >
+                              {col.label}
+                            </TableHead>
+                          ))}
+                          <TableHead className='bg-emerald-50/60 text-xs dark:bg-emerald-950/30'>
+                            制证判断
+                          </TableHead>
+                          <TableHead className='bg-emerald-50/60 text-xs dark:bg-emerald-950/30'>
+                            处理模板
+                          </TableHead>
+                          <TableHead className='text-xs'>注释</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {refundDmnDecision.publishedVersion.rules.map(
+                          (rule) => {
+                            const isMatched =
+                              refBDmnResult.matchedRuleId === rule.id
+                            return (
+                              <TableRow
+                                key={rule.id}
+                                className={
+                                  isMatched
+                                    ? 'bg-amber-500/10 font-medium'
+                                    : 'opacity-75'
+                                }
+                              >
+                                <TableCell className='font-mono text-xs'>
+                                  <div className='flex items-center gap-1.5'>
+                                    <span>{rule.id}</span>
+                                    {isMatched && (
+                                      <Badge className='px-1 py-0 text-[10px]'>
+                                        命中
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </TableCell>
+                                {DMN_INPUT_COLUMNS.map((col) => (
+                                  <TableCell
+                                    key={col.key}
+                                    className='text-center text-xs'
+                                  >
+                                    {formatCellDisplay(
+                                      rule.inputs[col.key],
+                                      false
+                                    )}
+                                  </TableCell>
+                                ))}
+                                <TableCell>
+                                  <Badge
+                                    variant='outline'
+                                    className={`text-[11px] ${getJudgmentBadgeClass(
+                                      rule.outputs.judgment
+                                    )}`}
+                                  >
+                                    {rule.outputs.judgment}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className='font-mono text-xs text-muted-foreground'>
+                                  {rule.outputs.templateId ?? 'null'}
+                                </TableCell>
+                                <TableCell className='text-xs text-muted-foreground'>
+                                  {rule.annotation}
+                                </TableCell>
+                              </TableRow>
+                            )
+                          }
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <SheetFooter className='border-t px-6 py-4'>
+              <div className='flex w-full flex-wrap items-center justify-between gap-2'>
+                <Button
+                  variant='outline'
+                  onClick={() => setDmnExplainOpen(false)}
+                >
+                  关闭
+                </Button>
+                <Button
+                  onClick={() => {
+                    setDmnExplainOpen(false)
+                    navigate({ to: '/config-center/decisions' as never })
+                  }}
+                >
+                  查看完整决策表
+                  <ArrowUpRight className='ml-1.5 h-4 w-4' />
+                </Button>
+              </div>
+            </SheetFooter>
           </SheetContent>
         </Sheet>
       </div>

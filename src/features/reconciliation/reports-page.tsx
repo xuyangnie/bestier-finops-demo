@@ -18,6 +18,7 @@ import {
   Search as SearchIcon,
   ShieldAlert,
   ShieldCheck,
+  Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -59,6 +60,7 @@ import {
   type FullChainTarget,
 } from './components/full-chain-drawer'
 import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
+import { ReconFlowSheet } from './components/recon-flow-sheet'
 import {
   BusinessReconTable,
   FundingReconTable,
@@ -109,10 +111,10 @@ export function ReportsPage() {
   >({})
 
   // Quick full-chain lookup state
-  const [chainQuery, setChainQuery] = useState('')
   const [fullChainOpen, setFullChainOpen] = useState(false)
   const [fullChainTarget, setFullChainTarget] =
     useState<FullChainTarget | null>(null)
+  const [flowSheetOpen, setFlowSheetOpen] = useState(false)
 
   // Deep-link filter handoff when jumping from Overview into a layer tab
   const [layerFilterKey, setLayerFilterKey] = useState(0)
@@ -358,7 +360,7 @@ export function ReportsPage() {
       </Header>
 
       <Main className='flex flex-1 flex-col gap-5'>
-        {/* Top-Level Page Header: Title + Date Picker + Full-Chain Quick Lookup */}
+        {/* Top-Level Page Header: Title + Date Picker (with presets) + Converged Actions */}
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2.5'>
             <h1 className='text-2xl font-bold tracking-tight'>对账中心</h1>
@@ -367,54 +369,11 @@ export function ReportsPage() {
               onSelectDate={handleDatePickerChange}
               allLabel='2026-02 整月'
               allowClear={true}
+              presets={DEMO_DATES}
             />
-            <div className='hidden items-center gap-1 md:flex'>
-              {DEMO_DATES.map((d) => {
-                const isActive =
-                  reportType === 'daily' &&
-                  formatYmd(selectedDate) === formatYmd(d.date)
-                return (
-                  <Button
-                    key={d.label}
-                    type='button'
-                    size='sm'
-                    variant={isActive ? 'secondary' : 'ghost'}
-                    className='h-7 px-2 text-[11px] text-muted-foreground'
-                    onClick={() => {
-                      setSelectedDate(d.date)
-                      setReportType('daily')
-                    }}
-                  >
-                    {d.label}
-                  </Button>
-                )
-              })}
-            </div>
           </div>
 
           <div className='flex flex-wrap items-center gap-2'>
-            {/* Full-Chain Quick Search */}
-            <form
-              className='flex items-center gap-1.5'
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleOpenFullChain(chainQuery)
-              }}
-            >
-              <div className='relative w-56 sm:w-64'>
-                <GitBranch className='pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground' />
-                <Input
-                  value={chainQuery}
-                  onChange={(e) => setChainQuery(e.target.value)}
-                  placeholder='穿透单号：AMZ-001 / SET-01 / PAY-01'
-                  className='h-8 pl-8 text-xs'
-                />
-              </div>
-              <Button type='submit' size='sm' variant='secondary' className='h-8 text-xs'>
-                全链路穿透
-              </Button>
-            </form>
-
             <div className='flex items-center rounded-md border p-0.5'>
               <Button
                 size='sm'
@@ -436,19 +395,58 @@ export function ReportsPage() {
             </div>
 
             <Button
+              type='button'
               size='sm'
-              variant='outline'
-              className='h-8 text-xs'
-              onClick={() =>
-                toast.success(`已导出 ${periodLabel} 三层对账结果`, {
-                  description:
-                    '包含概览、业务对账、结算对账与资金对账独立分表（三层金额分列不相加）。',
-                })
-              }
+              variant='secondary'
+              className='h-8 gap-1.5 text-xs'
+              onClick={() => handleOpenFullChain('AMZ-001')}
             >
-              <Download className='mr-1.5 h-3.5 w-3.5' />
-              导出对账结果
+              <GitBranch className='h-3.5 w-3.5' />
+              全链路穿透
             </Button>
+
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type='button'
+                  size='icon'
+                  variant='outline'
+                  className='h-8 w-8'
+                  aria-label='更多操作'
+                >
+                  <MoreHorizontal className='h-4 w-4' />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end' className='w-44'>
+                <DropdownMenuItem
+                  disabled={batchRerunning}
+                  onClick={handleBatchRerun}
+                >
+                  {batchRerunning ? (
+                    <Loader2 className='mr-2 h-4 w-4 shrink-0 animate-spin text-muted-foreground' />
+                  ) : (
+                    <RefreshCw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                  )}
+                  {batchRerunning ? '重新对账中...' : '重新对账'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setFlowSheetOpen(true)}>
+                  <Workflow className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                  查看业财主流程图
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() =>
+                    toast.success(`已导出 ${periodLabel} 三层对账结果`, {
+                      description:
+                        '包含概览、业务对账、结算对账与资金对账独立分表（三层金额分列不相加）。',
+                    })
+                  }
+                >
+                  <Download className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                  导出对账结果
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -601,21 +599,6 @@ export function ReportsPage() {
               </div>
 
               <div className='flex items-center gap-2'>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  className='h-8 gap-1.5 text-xs'
-                  disabled={batchRerunning}
-                  onClick={handleBatchRerun}
-                >
-                  {batchRerunning ? (
-                    <Loader2 className='h-3.5 w-3.5 animate-spin' />
-                  ) : (
-                    <RefreshCw className='h-3.5 w-3.5' />
-                  )}
-                  {batchRerunning ? '重新对账中...' : '重新对账'}
-                </Button>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -1043,6 +1026,9 @@ export function ReportsPage() {
         snapshot={snapshot}
         onAppealSettlement={handleAppealSettlement}
       />
+
+      {/* 75% Wide Reconciliation-to-Voucher Flow Sheet */}
+      <ReconFlowSheet open={flowSheetOpen} onOpenChange={setFlowSheetOpen} />
     </>
   )
 }

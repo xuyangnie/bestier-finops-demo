@@ -7,6 +7,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { SkuBomTab } from '@/features/config-center/components/sku-bom-tab'
 import {
   INITIAL_PENDING_ORPHAN_SKU,
@@ -76,6 +77,10 @@ function ConfigCenterSkuBomPage() {
                 待映射已清零
               </Badge>
             )}
+            <BusinessFlowMoreButton
+              flowId='sku-bom'
+              currentNodeId='cfg-step-1'
+            />
           </div>
         </div>
 

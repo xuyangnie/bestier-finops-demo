@@ -8,6 +8,7 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { ConnectorsTab } from '@/features/config-center/components/connectors-tab'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   INITIAL_AD_PLATFORM_CONNECTORS,
   INITIAL_ECOMMERCE_CONNECTORS,
@@ -90,6 +91,10 @@ function ConfigCenterConnectorsPage() {
                 {warningCount} 个解析告警
               </Badge>
             )}
+            <BusinessFlowMoreButton
+              flowId='connectors'
+              currentNodeId='cfg-step-1'
+            />
           </div>
         </div>
 

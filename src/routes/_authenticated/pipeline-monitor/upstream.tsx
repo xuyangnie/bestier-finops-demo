@@ -59,6 +59,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { AiDiagnoseSheet } from '@/features/pipeline-monitor/components/ai-diagnose-sheet'
 import {
   BackfillDialog,
@@ -303,6 +304,10 @@ function UpstreamMonitorPage() {
               <History className='h-3.5 w-3.5' />
               回补历史数据
             </Button>
+            <BusinessFlowMoreButton
+              flowId='upstream'
+              currentNodeId='pipe-upstream'
+            />
           </div>
         </div>
 

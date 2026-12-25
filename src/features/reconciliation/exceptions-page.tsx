@@ -67,6 +67,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   type ExceptionWorkflowStatus,
   INITIAL_EXCEPTIONS,
@@ -281,19 +282,25 @@ export function ExceptionsPage() {
                 : '全部已闭环'}
             </Badge>
           </div>
-          <Button
-            variant='outline'
-            size='sm'
-            onClick={() =>
-              toast.success('已完成 2026-02 全渠道质量校验扫描', {
-                description:
-                  'ODS vs ADS 总量守恒差额 $0.00，主键重复计数 0 异常。',
-              })
-            }
-          >
-            <RefreshCw className='mr-2 h-4 w-4' />
-            重新执行校验
-          </Button>
+          <div className='flex items-center gap-2'>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() =>
+                toast.success('已完成 2026-02 全渠道质量校验扫描', {
+                  description:
+                    'ODS vs ADS 总量守恒差额 $0.00，主键重复计数 0 异常。',
+                })
+              }
+            >
+              <RefreshCw className='mr-2 h-4 w-4' />
+              重新执行校验
+            </Button>
+            <BusinessFlowMoreButton
+              flowId='exceptions'
+              currentNodeId='step-4-recon'
+            />
+          </div>
         </div>
 
         {/* 1-Line Minimal Quality Gate Summary Strip */}

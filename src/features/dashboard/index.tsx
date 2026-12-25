@@ -66,6 +66,8 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
+import { MetricInfoBadge } from '@/features/data-governance/components/metric-info-popover'
 import {
   CHANNEL_DEFINITIONS,
   DATE_RANGE_PRESETS,
@@ -676,18 +678,19 @@ export function Dashboard() {
           </div>
 
           {/* 右上角统一收拢为单个浮层操作图标 */}
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant='outline'
-                size='icon'
-                className='h-9 w-9 shrink-0'
-                aria-label='看板设置与导出'
-                title='看板设置与导出'
-              >
-                <SlidersHorizontal className='h-4 w-4' />
-              </Button>
-            </PopoverTrigger>
+          <div className='flex items-center gap-2'>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant='outline'
+                  size='icon'
+                  className='h-9 w-9 shrink-0'
+                  aria-label='看板设置与导出'
+                  title='看板设置与导出'
+                >
+                  <SlidersHorizontal className='h-4 w-4' />
+                </Button>
+              </PopoverTrigger>
             <PopoverContent align='end' className='w-80 space-y-3 text-xs'>
               <div className='flex items-center justify-between'>
                 <span className='font-semibold text-foreground'>
@@ -813,6 +816,11 @@ export function Dashboard() {
               </p>
             </PopoverContent>
           </Popover>
+          <BusinessFlowMoreButton
+            flowId='overview'
+            currentNodeId='step-6-analytics'
+          />
+          </div>
         </div>
 
         {/* 顶部紧凑控制栏：大厂二合一 DateRangePicker + 模式筛选 + 币种切换 */}
@@ -982,6 +990,11 @@ export function Dashboard() {
                 <CardTitle className='text-sm font-medium text-muted-foreground'>
                   净销售额 / GMV
                 </CardTitle>
+                <MetricInfoBadge
+                  metricId='metric_net_sales'
+                  currentValueDisplay={formatMoney(current.netSales, currency)}
+                  contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（例单 AMZ-202601-8801 的 -30 为本订单对 2 月当期的影响，非当前汇总值）`}
+                />
                 <Popover>
                   <PopoverTrigger asChild>
                     <button
@@ -1089,9 +1102,16 @@ export function Dashboard() {
           {widgets.kpis.netProfit && (
           <Card>
             <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium text-muted-foreground'>
-                净利润与净利率
-              </CardTitle>
+              <div className='flex items-center gap-1.5'>
+                <CardTitle className='text-sm font-medium text-muted-foreground'>
+                  净利润与净利率
+                </CardTitle>
+                <MetricInfoBadge
+                  metricId='metric_sku_net_profit'
+                  currentValueDisplay={`${formatMoney(current.netProfit, currency)} (${current.netMargin.toFixed(1)}%)`}
+                  contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（经营口径，不含总部管理/融资/所得税）`}
+                />
+              </div>
               <TrendingUp className='h-4 w-4 text-emerald-500' />
             </CardHeader>
             <CardContent>
@@ -1123,9 +1143,16 @@ export function Dashboard() {
           {widgets.kpis.ar && (
           <Card>
             <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium text-muted-foreground'>
-                期末未结应收账款
-              </CardTitle>
+              <div className='flex items-center gap-1.5'>
+                <CardTitle className='text-sm font-medium text-muted-foreground'>
+                  期末未结应收账款
+                </CardTitle>
+                <MetricInfoBadge
+                  metricId='metric_di_fob'
+                  currentValueDisplay={formatMoney(current.ar, currency)}
+                  contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（含 DI FOB 提单离港确认应收与 Net 60 账期）`}
+                />
+              </div>
               <Wallet className='h-4 w-4 text-muted-foreground' />
             </CardHeader>
             <CardContent>

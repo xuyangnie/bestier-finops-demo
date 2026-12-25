@@ -16,11 +16,17 @@ export function formatYmd(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
+export interface DatePickerPreset {
+  label: string
+  date: Date
+}
+
 export interface ReconDatePickerProps {
   selectedDate: Date | undefined
   onSelectDate: (date: Date | undefined) => void
   allLabel?: string
   allowClear?: boolean
+  presets?: DatePickerPreset[]
   className?: string
 }
 
@@ -32,6 +38,7 @@ export function ReconDatePicker({
   onSelectDate,
   allLabel = '2026-02 整月',
   allowClear = true,
+  presets,
   className,
 }: ReconDatePickerProps) {
   const [open, setOpen] = useState(false)
@@ -87,6 +94,35 @@ export function ReconDatePicker({
             setOpen(false)
           }}
         />
+        {presets && presets.length > 0 && (
+          <div className='border-t px-3 py-2'>
+            <div className='mb-1.5 text-[11px] font-medium text-muted-foreground'>
+              快捷演示日期
+            </div>
+            <div className='flex flex-col gap-1'>
+              {presets.map((preset) => {
+                const isActive =
+                  Boolean(selectedDate) &&
+                  formatYmd(selectedDate!) === formatYmd(preset.date)
+                return (
+                  <Button
+                    key={preset.label}
+                    type='button'
+                    variant={isActive ? 'secondary' : 'ghost'}
+                    size='sm'
+                    className='h-7 justify-start px-2 text-xs font-normal'
+                    onClick={() => {
+                      onSelectDate(preset.date)
+                      setOpen(false)
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div className='flex items-center justify-between gap-2 border-t px-3 py-2'>
           <Button
             type='button'

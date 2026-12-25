@@ -18,6 +18,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { MonthEndSheet } from './components/month-end-sheet'
 import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
 import { VoucherAdjustments } from './components/voucher-adjustments'
@@ -790,44 +791,45 @@ export function VouchersPage() {
               }}
               allowClear={false}
               allLabel='2026-02-18'
+              presets={DEMO_VOUCHER_DATES.map((item) => ({
+                label: item.label,
+                date: item.date,
+              }))}
             />
-            <div className='hidden items-center gap-1 rounded-md border bg-muted/30 p-0.5 lg:flex'>
-              {DEMO_VOUCHER_DATES.map((item) => {
-                const active = asOfDate === item.ymd
-                return (
-                  <Button
-                    key={item.ymd}
-                    type='button'
-                    size='sm'
-                    variant={active ? 'secondary' : 'ghost'}
-                    className='h-7 px-2.5 text-xs'
-                    onClick={() => setSelectedDate(item.date)}
-                  >
-                    {item.label}
-                  </Button>
-                )
-              })}
-            </div>
           </div>
 
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            className='gap-1.5'
-            onClick={() => setMonthEndOpen(true)}
-          >
-            <CalendarCheck2 className='h-4 w-4 text-primary' />
-            月结检查
-            {monthEndIssueCategories > 0 && (
-              <Badge
-                variant='outline'
-                className='ml-0.5 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-700 tabular-nums dark:text-amber-300'
-              >
-                {monthEndIssueCategories} 项待核
-              </Badge>
-            )}
-          </Button>
+          <div className='flex items-center gap-2'>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='gap-1.5'
+              onClick={() => setMonthEndOpen(true)}
+            >
+              <CalendarCheck2 className='h-4 w-4 text-primary' />
+              月结检查
+              {monthEndIssueCategories > 0 && (
+                <Badge
+                  variant='outline'
+                  className='ml-0.5 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-700 tabular-nums dark:text-amber-300'
+                >
+                  {monthEndIssueCategories} 项待核
+                </Badge>
+              )}
+            </Button>
+            <BusinessFlowMoreButton
+              flowId='vouchers'
+              currentNodeId={
+                monthEndOpen
+                  ? 'vch-monthend'
+                  : activeTab === 'workbench'
+                    ? 'vch-draft'
+                    : activeTab === 'ledger'
+                      ? 'vch-review'
+                      : 'vch-adjust'
+              }
+            />
+          </div>
         </div>
 
         {/* 3 Core Tabs: Workbench | Ledger | Adjustments */}

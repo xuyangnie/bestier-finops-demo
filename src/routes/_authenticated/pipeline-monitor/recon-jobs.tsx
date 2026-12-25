@@ -68,6 +68,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { ChainStatusStrip } from '@/features/pipeline-monitor/components/chain-status-strip'
 import {
   INITIAL_RECON_JOBS,
@@ -285,6 +286,10 @@ function ReconJobsMonitorPage() {
               <Play className='h-3.5 w-3.5' />
               手动发起对账
             </Button>
+            <BusinessFlowMoreButton
+              flowId='recon-jobs'
+              currentNodeId='pipe-recon'
+            />
           </div>
         </div>
 

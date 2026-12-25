@@ -50,6 +50,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   CHANNEL_SALES_ADS_DATA,
   SALES_ADS_PERIOD,
@@ -302,6 +303,12 @@ function SalesAdsPage() {
                 ))}
               </SelectContent>
             </Select>
+
+            <BusinessFlowMoreButton
+              flowId='sales-ads'
+              currentNodeId='step-1-order'
+              defaultMode={mode === 'ALL' ? '3P' : mode}
+            />
           </div>
         </div>
 

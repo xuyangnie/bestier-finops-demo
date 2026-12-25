@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfigDrawer } from '@/components/config-drawer'
@@ -94,17 +94,6 @@ function FeeAllocationPage() {
                 RMB
               </Button>
             </div>
-
-            <Button
-              type='button'
-              variant='outline'
-              size='sm'
-              className='h-8 gap-1.5 text-xs'
-              onClick={() => navigate({ to: '/sku-profit' })}
-            >
-              返回 SKU 利润表
-              <ArrowRight className='h-3.5 w-3.5' />
-            </Button>
 
             {(rentPublished || unmappedDemoEnabled) && (
               <Button

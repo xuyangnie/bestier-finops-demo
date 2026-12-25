@@ -6,6 +6,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { LineageTab } from '@/features/data-governance/components/lineage-tab'
 
 export const Route = createFileRoute('/_authenticated/data-governance/lineage')(
@@ -45,6 +46,10 @@ function DataGovernanceLineagePage() {
               点击画布中任意数据表高亮全链路上下游，并在右侧抽屉查看加工逻辑、防膨胀约束与真实单号验证
             </p>
           </div>
+          <BusinessFlowMoreButton
+            flowId='lineage'
+            currentNodeId='gov-lineage'
+          />
         </div>
 
         <LineageTab />

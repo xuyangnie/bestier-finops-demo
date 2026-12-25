@@ -59,6 +59,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   INITIAL_RAW_BILLS,
   type RawBill,
@@ -203,10 +204,16 @@ export function BillsPage() {
               allLabel='2026-02 整月'
             />
           </div>
-          <Button size='sm' onClick={handleManualUpload}>
-            <Upload className='mr-2 h-4 w-4' />
-            手工上传账单
-          </Button>
+          <div className='flex items-center gap-2'>
+            <Button size='sm' onClick={handleManualUpload}>
+              <Upload className='mr-2 h-4 w-4' />
+              手工上传账单
+            </Button>
+            <BusinessFlowMoreButton
+              flowId='bills'
+              currentNodeId='bills-ingest'
+            />
+          </div>
         </div>
 
         {/* Compact Integrity Gate Summary Strip */}

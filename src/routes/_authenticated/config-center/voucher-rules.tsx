@@ -7,6 +7,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import { VoucherRulesTab } from '@/features/config-center/components/voucher-rules-tab'
 import {
   INITIAL_VOUCHER_RULES,
@@ -67,6 +68,10 @@ function ConfigCenterVoucherRulesPage() {
             >
               ERP 负责边界 {erpOwnedCount} 条
             </Badge>
+            <BusinessFlowMoreButton
+              flowId='voucher-rules'
+              currentNodeId='cfg-step-1'
+            />
           </div>
         </div>
 

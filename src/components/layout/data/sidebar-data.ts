@@ -143,6 +143,10 @@ export const sidebarData: SidebarData = {
               title: '制证规则配置',
               url: '/config-center/voucher-rules',
             },
+            {
+              title: '业务决策表',
+              url: '/config-center/decisions',
+            },
           ],
         },
         {
@@ -178,8 +182,12 @@ export const sidebarData: SidebarData = {
               url: '/data-governance/dictionary',
             },
             {
-              title: '口径与验收',
+              title: '指标口径字典',
               url: '/data-governance/metrics',
+            },
+            {
+              title: '单据关系图',
+              url: '/data-governance/relations',
             },
           ],
         },

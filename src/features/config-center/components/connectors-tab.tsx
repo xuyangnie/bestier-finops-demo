@@ -1,14 +1,17 @@
-﻿import { useState } from 'react'
+﻿import { useCallback, useState } from 'react'
 import {
+  AlertCircle,
   AlertTriangle,
   Building2,
   CheckCircle2,
   Database,
+  DatabaseZap,
   Landmark,
   Megaphone,
   MoreHorizontal,
   PlugZap,
   Settings2,
+  ShieldCheck,
   Store,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -54,6 +57,14 @@ import type {
   ErpMidPlatformConnector,
   PaymentBankConnector,
 } from '../data'
+import {
+  getConnectorDatasetMeta,
+  type ValidationHealth,
+} from '../ingestion-cleaning-data'
+import {
+  DatasetCleaningSheet,
+  type DatasetCleaningTarget,
+} from './dataset-cleaning-sheet'
 
 interface ConnectorsTabProps {
   ecommerceList: EcommercePlatformConnector[]
@@ -130,6 +141,94 @@ export function ConnectorsTab({
   const [adProfileId, setAdProfileId] = useState('')
   const [adWindow, setAdWindow] = useState<'7天' | '14天' | '30天'>('14天')
   const [adAllocationBasis, setAdAllocationBasis] = useState('')
+
+  // 5. Dataset & Cleaning Sheet state
+  const [cleaningTarget, setCleaningTarget] =
+    useState<DatasetCleaningTarget | null>(null)
+  const [validationOverrides, setValidationOverrides] = useState<
+    Record<string, { health: ValidationHealth; summary: string }>
+  >({})
+
+  const handleValidationSync = useCallback(
+    (connectorId: string, health: ValidationHealth, summary: string) => {
+      setValidationOverrides((prev) => {
+        const current = prev[connectorId]
+        if (current?.health === health && current?.summary === summary) {
+          return prev
+        }
+        return {
+          ...prev,
+          [connectorId]: { health, summary },
+        }
+      })
+    },
+    []
+  )
+
+  const openDatasetCleaning = (connectorId: string, connectorName: string) => {
+    const meta = getConnectorDatasetMeta(connectorId)
+    setCleaningTarget({
+      connectorId,
+      connectorName,
+      defaultPresetId: meta.defaultPresetId,
+    })
+  }
+
+  const renderValidationCell = (connectorId: string) => {
+    const meta = getConnectorDatasetMeta(connectorId)
+    const override = validationOverrides[connectorId]
+    const health = override?.health ?? meta.validationHealth
+    const summary = override?.summary ?? meta.validationSummary
+
+    if (health === 'blocked') {
+      return (
+        <div className='flex items-center gap-1 text-xs text-destructive'>
+          <AlertCircle className='h-3.5 w-3.5 shrink-0' />
+          <span className='line-clamp-1' title={summary}>
+            {summary}
+          </span>
+        </div>
+      )
+    }
+
+    if (health === 'warning') {
+      return (
+        <div className='flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400'>
+          <AlertTriangle className='h-3.5 w-3.5 shrink-0' />
+          <span className='line-clamp-1' title={summary}>
+            {summary}
+          </span>
+        </div>
+      )
+    }
+
+    return (
+      <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
+        <ShieldCheck className='h-3.5 w-3.5 shrink-0' />
+        <span className='line-clamp-1' title={summary}>
+          {summary}
+        </span>
+      </div>
+    )
+  }
+
+  const renderDatasetBadge = (connectorId: string) => {
+    const meta = getConnectorDatasetMeta(connectorId)
+    return (
+      <span
+        className='inline-flex items-center gap-1 text-[11px] text-muted-foreground'
+        title={meta.datasetNames.join(' · ')}
+      >
+        <Badge
+          variant='outline'
+          className='h-4 px-1.5 text-[10px] font-normal tabular-nums'
+        >
+          {meta.datasetCount} 个数据集
+        </Badge>
+        <span className='truncate'>{meta.datasetNames.join(' · ')}</span>
+      </span>
+    )
+  }
 
   const handleTestConnection = (
     id: string,
@@ -272,11 +371,12 @@ export function ConnectorsTab({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[240px]'>平台与站点</TableHead>
+                <TableHead className='w-[250px]'>平台与站点 / 挂接数据集</TableHead>
                 <TableHead>结算模式</TableHead>
                 <TableHead>授权 / 拉取方式</TableHead>
                 <TableHead>结算周期</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>连通性</TableHead>
+                <TableHead>数据校验</TableHead>
                 <TableHead className='text-center'>启用</TableHead>
                 <TableHead className='text-right'>操作</TableHead>
               </TableRow>
@@ -291,6 +391,7 @@ export function ConnectorsTab({
                         站点：{item.sites} · ID：
                         <span className='font-mono'>{item.sellerOrVendorId}</span>
                       </span>
+                      {renderDatasetBadge(item.id)}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -314,22 +415,14 @@ export function ConnectorsTab({
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className='flex flex-col gap-1'>
-                      {item.status === 'warning' ? (
-                        <div className='flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400'>
-                          <AlertTriangle className='h-3.5 w-3.5 shrink-0' />
-                          <span>{item.statusNote ?? '字段变更告警'}</span>
-                        </div>
-                      ) : (
-                        <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-                          <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                          <span className='tabular-nums'>
-                            正常 · {item.lastSyncAt}
-                          </span>
-                        </div>
-                      )}
+                    <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
+                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
+                      <span className='tabular-nums'>
+                        连通正常 · {item.lastSyncAt}
+                      </span>
                     </div>
                   </TableCell>
+                  <TableCell>{renderValidationCell(item.id)}</TableCell>
                   <TableCell className='text-center'>
                     <Switch
                       checked={item.enabled}
@@ -357,6 +450,12 @@ export function ConnectorsTab({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
+                        <DropdownMenuItem
+                          onClick={() => openDatasetCleaning(item.id, item.name)}
+                        >
+                          <DatabaseZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                          数据集与清洗
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEditEcom(item)}>
                           <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
@@ -391,11 +490,12 @@ export function ConnectorsTab({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[230px]'>机构与账户名</TableHead>
+                <TableHead className='w-[240px]'>机构与账户名 / 挂接数据集</TableHead>
                 <TableHead>币种</TableHead>
                 <TableHead>流水同步方式</TableHead>
                 <TableHead>绑定总账科目</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>连通性</TableHead>
+                <TableHead>数据校验</TableHead>
                 <TableHead className='text-center'>启用</TableHead>
                 <TableHead className='text-right'>操作</TableHead>
               </TableRow>
@@ -414,6 +514,7 @@ export function ConnectorsTab({
                       <span className='text-xs text-muted-foreground'>
                         机构：{item.institution} · {item.syncFrequency}
                       </span>
+                      {renderDatasetBadge(item.id)}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -435,10 +536,11 @@ export function ConnectorsTab({
                     <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
                       <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
                       <span className='tabular-nums'>
-                        正常 · {item.lastSyncAt}
+                        连通正常 · {item.lastSyncAt}
                       </span>
                     </div>
                   </TableCell>
+                  <TableCell>{renderValidationCell(item.id)}</TableCell>
                   <TableCell className='text-center'>
                     <Switch
                       checked={item.enabled}
@@ -466,6 +568,14 @@ export function ConnectorsTab({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            openDatasetCleaning(item.id, item.accountName)
+                          }
+                        >
+                          <DatabaseZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                          数据集与清洗
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEditPay(item)}>
                           <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
@@ -499,11 +609,12 @@ export function ConnectorsTab({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[230px]'>系统名称</TableHead>
+                <TableHead className='w-[240px]'>系统名称 / 挂接数据集</TableHead>
                 <TableHead>接入方向</TableHead>
                 <TableHead>连接方式</TableHead>
                 <TableHead>账套 / 主体编码</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>连通性</TableHead>
+                <TableHead>数据校验</TableHead>
                 <TableHead className='text-center'>启用</TableHead>
                 <TableHead className='text-right'>操作</TableHead>
               </TableRow>
@@ -517,6 +628,7 @@ export function ConnectorsTab({
                       <span className='line-clamp-1 font-mono text-[11px] text-muted-foreground'>
                         {item.endpoint}
                       </span>
+                      {renderDatasetBadge(item.id)}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -550,10 +662,11 @@ export function ConnectorsTab({
                     <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
                       <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
                       <span className='tabular-nums'>
-                        正常 · {item.lastSyncAt}
+                        连通正常 · {item.lastSyncAt}
                       </span>
                     </div>
                   </TableCell>
+                  <TableCell>{renderValidationCell(item.id)}</TableCell>
                   <TableCell className='text-center'>
                     <Switch
                       checked={item.enabled}
@@ -581,6 +694,12 @@ export function ConnectorsTab({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
+                        <DropdownMenuItem
+                          onClick={() => openDatasetCleaning(item.id, item.name)}
+                        >
+                          <DatabaseZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                          数据集与清洗
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEditErp(item)}>
                           <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
@@ -610,11 +729,12 @@ export function ConnectorsTab({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[200px]'>广告平台</TableHead>
+                <TableHead className='w-[220px]'>广告平台 / 挂接数据集</TableHead>
                 <TableHead>广告账户 Profile ID</TableHead>
                 <TableHead>归因窗口</TableHead>
                 <TableHead>品牌广告分摊口径</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>连通性</TableHead>
+                <TableHead>数据校验</TableHead>
                 <TableHead className='text-center'>启用</TableHead>
                 <TableHead className='text-right'>操作</TableHead>
               </TableRow>
@@ -622,7 +742,12 @@ export function ConnectorsTab({
             <TableBody>
               {adPlatformList.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className='font-medium'>{item.platform}</TableCell>
+                  <TableCell>
+                    <div className='flex flex-col gap-0.5'>
+                      <span className='font-medium'>{item.platform}</span>
+                      {renderDatasetBadge(item.id)}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <code className='rounded bg-muted px-2 py-0.5 font-mono text-xs'>
                       {item.profileId}
@@ -643,10 +768,11 @@ export function ConnectorsTab({
                     <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
                       <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
                       <span className='tabular-nums'>
-                        正常 · {item.lastSyncAt}
+                        连通正常 · {item.lastSyncAt}
                       </span>
                     </div>
                   </TableCell>
+                  <TableCell>{renderValidationCell(item.id)}</TableCell>
                   <TableCell className='text-center'>
                     <Switch
                       checked={item.enabled}
@@ -674,6 +800,14 @@ export function ConnectorsTab({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end' className='w-44'>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            openDatasetCleaning(item.id, item.platform)
+                          }
+                        >
+                          <DatabaseZap className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                          数据集与清洗
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openEditAd(item)}>
                           <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
                           编辑接入配置
@@ -1051,6 +1185,16 @@ export function ConnectorsTab({
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      {/* Sheet 5: 数据集与清洗配置（75vw 宽抽屉） */}
+      <DatasetCleaningSheet
+        open={Boolean(cleaningTarget)}
+        target={cleaningTarget}
+        onOpenChange={(open) => {
+          if (!open) setCleaningTarget(null)
+        }}
+        onValidationSync={handleValidationSync}
+      />
     </Tabs>
   )
 }

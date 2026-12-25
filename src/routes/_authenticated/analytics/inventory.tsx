@@ -51,6 +51,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   getAggregatedSkuRows,
   getWarehouseRentBill,
@@ -235,6 +236,12 @@ function InventoryAnalyticsPage() {
               <ReceiptText className='h-3.5 w-3.5' />
               仓租分摊明细
             </Button>
+
+            <BusinessFlowMoreButton
+              flowId='inventory'
+              currentNodeId='step-2-wms'
+              className='h-9 w-9'
+            />
           </div>
         </div>
 

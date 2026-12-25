@@ -58,6 +58,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { BusinessFlowMoreButton } from '@/features/business-flow/flow-sheet'
 import {
   CAD_SETTLEMENT_EXAMPLE,
   CASHFLOW_KPI_CARDS,
@@ -193,15 +194,21 @@ function CashflowPage() {
             </p>
           </div>
 
-          <Button
-            variant='outline'
-            size='sm'
-            className='gap-1.5'
-            onClick={() => setCadDialogOpen(true)}
-          >
-            <ArrowRightLeft className='h-3.5 w-3.5' />
-            CAD 外币清算示例
-          </Button>
+          <div className='flex items-center gap-2'>
+            <Button
+              variant='outline'
+              size='sm'
+              className='gap-1.5'
+              onClick={() => setCadDialogOpen(true)}
+            >
+              <ArrowRightLeft className='h-3.5 w-3.5' />
+              CAD 外币清算示例
+            </Button>
+            <BusinessFlowMoreButton
+              flowId='cashflow'
+              currentNodeId='step-5-settlement'
+            />
+          </div>
         </div>
 
         {/* 4 张核心资金指标卡（右上角带「口径差异」Popover） */}
