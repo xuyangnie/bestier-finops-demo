@@ -14,7 +14,6 @@ import {
   FileSpreadsheet,
   Info,
   Landmark,
-  Layers,
   ReceiptText,
   Scale,
   Search,
@@ -22,18 +21,23 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot, type StatusDotTone } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -42,6 +46,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   type BankTxnAllocation,
   type BusinessReconRecord,
@@ -112,33 +117,48 @@ const ENTITY_SHORT_LABEL: Record<EntityKind, string> = {
   bankTxn: '银行流水',
 }
 
-function getStatusBadgeClass(status: string): string {
+function sanitizeDemoText(text: string): string {
+  return text
+    .replace(/^主演示链路[：:]\s*/, '')
+    .replace(/^样例\s*[A-F](?:\/[A-F])?[：:]\s*/, '')
+}
+
+function getStatusTone(status: string): StatusDotTone {
   switch (status) {
     case '已对平':
     case '跨日已平':
     case '足额到账':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300'
+      return 'success'
     case '结算差异':
     case '资金短款':
     case '金额不符':
     case '业务单边':
     case '渠道单边':
     case '孤立流水':
-      return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300'
+      return 'danger'
     case '申诉中':
-    case '跨日挂账':
     case '部分到账':
     case '部分到账 · 待核':
+    case '缺计算依据':
+      return 'warning'
+    case '跨日挂账':
     case '在途':
     case '在途待核':
-    case '缺计算依据':
-      return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300'
+      return 'info'
     case '待出账':
     case '待打款':
     default:
-      return 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+      return 'neutral'
   }
 }
+
+const QUICK_LOOKUP_PRESETS = [
+  { id: 'AMZ-001', label: 'AMZ-001 · 结算佣金多扣' },
+  { id: 'AMZ-003', label: 'AMZ-003 · 未出账订单' },
+  { id: 'SET-01', label: 'SET-01 · 结算批次' },
+  { id: 'PAY-01', label: 'PAY-01 · 拆笔打款' },
+  { id: 'BANK-HSBC-0217-01', label: 'BANK-HSBC-0217-01 · 流水反查' },
+]
 
 function formatDateRangeCompact(dates: string[]): string {
   const unique = Array.from(new Set(dates.filter(Boolean))).sort()
@@ -453,17 +473,20 @@ export function FullChainDrawer({
     stack: FullChainTarget[]
     searchInput: string
     layerOverride: ReconLayer | null
+    drawerTab: 'overview' | 'details'
   }>({
     seedKey: '',
     stack: [],
     searchInput: '',
     layerOverride: null,
+    drawerTab: 'overview',
   })
 
   const isSynced = navState.seedKey === seedKey
   const historyStack = isSynced ? navState.stack : target ? [target] : []
   const searchInput = isSynced ? navState.searchInput : (target?.query ?? '')
   const layerOverride = isSynced ? navState.layerOverride : null
+  const drawerTab = isSynced ? navState.drawerTab : 'overview'
 
   const currentTarget =
     historyStack.length > 0 ? historyStack[historyStack.length - 1] : target
@@ -493,15 +516,27 @@ export function FullChainDrawer({
       stack: historyStack,
       searchInput: value,
       layerOverride,
+      drawerTab,
     })
   }
 
-  const setActiveLayer = (layer: ReconLayer) => {
+  const setActiveLayer = (layer: ReconLayer, switchToDetails = false) => {
     setNavState({
       seedKey,
       stack: historyStack,
       searchInput,
       layerOverride: layer,
+      drawerTab: switchToDetails ? 'details' : drawerTab,
+    })
+  }
+
+  const setDrawerTab = (nextTab: 'overview' | 'details') => {
+    setNavState({
+      seedKey,
+      stack: historyStack,
+      searchInput,
+      layerOverride,
+      drawerTab: nextTab,
     })
   }
 
@@ -522,6 +557,7 @@ export function FullChainDrawer({
       stack: [...historyStack, { query: trimmed, initialLayer: nextLayer }],
       searchInput: trimmed,
       layerOverride: nextLayer ?? null,
+      drawerTab: 'overview',
     })
   }
 
@@ -534,6 +570,7 @@ export function FullChainDrawer({
       stack: nextStack,
       searchInput: prevTarget.query,
       layerOverride: prevTarget.initialLayer ?? null,
+      drawerTab: 'overview',
     })
   }
 
@@ -582,23 +619,22 @@ export function FullChainDrawer({
     let settleStatus = '待出账'
     let settleMeta = '暂未进入平台结算批次'
     let settleSummary = '未出账单，不产生结算差异'
+    let settleDiffLabel: string | null = null
     if (chain.settlement) {
       const s = chain.settlement
       settleStatus = s.status
       settleMeta = `${s.billDate} · ${s.settlementId}`
       if (chain.kind === 'order' && chain.orderFeeSummary) {
         const { expected, actual, diff } = chain.orderFeeSummary
-        const diffSuffix =
-          diff !== 0
-            ? ` (${diff < 0 ? '多扣 ' : '多结 '}${formatCurrencyAmount(diff, cur, true)})`
-            : ''
-        settleSummary = `本单应结 ${formatCurrencyAmount(expected, cur)} / 实结 ${formatCurrencyAmount(actual, cur)}${diffSuffix}`
+        settleSummary = `应结 ${formatCurrencyAmount(expected, cur)} / 实结 ${formatCurrencyAmount(actual, cur)}`
+        if (diff !== 0) {
+          settleDiffLabel = `${diff < 0 ? '多扣 ' : '多结 '}${formatCurrencyAmount(diff, cur, true)}`
+        }
       } else {
-        const diffSuffix =
-          s.diffAmount !== 0
-            ? ` (差异 ${formatCurrencyAmount(s.diffAmount, cur, true)})`
-            : ''
-        settleSummary = `批次应结 ${formatCurrencyAmount(s.expectedAmount, cur)} / 实结 ${formatCurrencyAmount(s.actualAmount, cur)}${diffSuffix}`
+        settleSummary = `应结 ${formatCurrencyAmount(s.expectedAmount, cur)} / 实结 ${formatCurrencyAmount(s.actualAmount, cur)}`
+        if (s.diffAmount !== 0) {
+          settleDiffLabel = `差异 ${formatCurrencyAmount(s.diffAmount, cur, true)}`
+        }
       }
     }
 
@@ -606,6 +642,7 @@ export function FullChainDrawer({
     let fundStatus = '待打款'
     let fundMeta = '暂未生成打款指令'
     let fundSummary = '未进入打款阶段，不产生资金差异'
+    let fundDiffLabel: string | null = null
     if (chain.fundingRecords.length > 0) {
       const hasShortfall = chain.fundingRecords.some(
         (f) => f.reconStatus === '资金短款'
@@ -638,12 +675,11 @@ export function FullChainDrawer({
         .join(' / ')
       fundMeta = `${dateStr} · ${payoutIdsStr}`
 
-      const prefix = chain.kind === 'order' ? '所属批次打款' : '批次打款'
-      const unarrivedSuffix =
-        chain.batchUnarrivedTotal > 0
-          ? ` (未到 ${formatCurrencyAmount(chain.batchUnarrivedTotal, cur)})`
-          : ''
-      fundSummary = `${prefix} ${formatCurrencyAmount(chain.batchPayoutTotal, cur)} / 到账 ${formatCurrencyAmount(chain.batchArrivedTotal, cur)}${unarrivedSuffix}`
+      const prefix = chain.kind === 'order' ? '批次打款' : '打款'
+      fundSummary = `${prefix} ${formatCurrencyAmount(chain.batchPayoutTotal, cur)} / 到账 ${formatCurrencyAmount(chain.batchArrivedTotal, cur)}`
+      if (chain.batchUnarrivedTotal > 0) {
+        fundDiffLabel = `未到 ${formatCurrencyAmount(chain.batchUnarrivedTotal, cur)}`
+      }
     }
 
     return {
@@ -653,6 +689,7 @@ export function FullChainDrawer({
         status: bizStatus,
         meta: bizMeta,
         summary: bizSummary,
+        diffLabel: null as string | null,
       },
       settlement: {
         layer: 'settlement' as ReconLayer,
@@ -660,6 +697,7 @@ export function FullChainDrawer({
         status: settleStatus,
         meta: settleMeta,
         summary: settleSummary,
+        diffLabel: settleDiffLabel,
       },
       funding: {
         layer: 'funding' as ReconLayer,
@@ -667,6 +705,7 @@ export function FullChainDrawer({
         status: fundStatus,
         meta: fundMeta,
         summary: fundSummary,
+        diffLabel: fundDiffLabel,
       },
     }
   }, [chain])
@@ -715,11 +754,9 @@ export function FullChainDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-      >
-        <SheetHeader className='border-b px-6 py-4 pe-12'>
+      <SheetContent side='right' size='l2'>
+        <SheetHeader className='gap-3 border-b px-6 py-4 pe-12'>
+          {/* Row 1: Title + Primary ID + Back button (well clear of top-right close X) */}
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div className='flex flex-wrap items-center gap-2'>
               {historyStack.length > 1 && (
@@ -727,11 +764,11 @@ export function FullChainDrawer({
                   type='button'
                   variant='outline'
                   size='sm'
-                  className='h-7 gap-1 px-2.5 text-xs'
+                  className='h-7 gap-1 px-2 text-xs'
                   onClick={handleGoBack}
                 >
                   <ArrowLeft className='h-3.5 w-3.5' />
-                  返回上一步
+                  返回
                   {previousEntry ? (
                     <span className='hidden font-mono text-[11px] text-muted-foreground sm:inline'>
                       ({previousEntry.query})
@@ -739,57 +776,115 @@ export function FullChainDrawer({
                   ) : null}
                 </Button>
               )}
-              <Badge variant='secondary' className='gap-1 text-xs font-medium'>
-                <Layers className='h-3 w-3' />
+              <SheetTitle className='flex flex-wrap items-center gap-2 text-base'>
+                <span>全链路三层穿透</span>
+                {currentTarget?.query && (
+                  <span className='rounded bg-muted px-2 py-0.5 font-mono text-sm font-semibold'>
+                    {chain?.primaryId ?? currentTarget.query}
+                  </span>
+                )}
+              </SheetTitle>
+              <span className='text-xs text-muted-foreground'>
                 {chain
                   ? ENTITY_KIND_LABEL[chain.kind]
                   : candidates.length > 1
                     ? '多笔匹配'
-                    : '全链路穿透'}
-              </Badge>
-              <Badge
-                variant='outline'
-                className='font-mono text-[11px] font-normal text-muted-foreground'
-              >
-                截至 {snapshot.asOfDate}
-              </Badge>
+                    : '单据追踪'}
+                {' · '}截至 {snapshot.asOfDate}
+              </span>
             </div>
-
-            <form
-              onSubmit={handleSearchSubmit}
-              className='flex w-full items-center gap-1.5 sm:w-auto'
-            >
-              <div className='relative flex-1 sm:w-64'>
-                <Search className='pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
-                <Input
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder='输入订单/结算/打款/银行流水号...'
-                  className='h-8 pl-8 font-mono text-xs'
-                />
-              </div>
-              <Button type='submit' size='sm' variant='secondary' className='h-8 px-2.5 text-xs'>
-                穿透
-              </Button>
-            </form>
           </div>
 
-          <div className='mt-1'>
-            <SheetTitle className='flex flex-wrap items-center gap-2 text-base'>
-              <span>全链路三层穿透视图</span>
-              {currentTarget?.query && (
-                <span className='rounded bg-muted px-2 py-0.5 font-mono text-sm font-semibold'>
-                  {chain?.primaryId ?? currentTarget.query}
-                </span>
-              )}
-            </SheetTitle>
-            <SheetDescription className='text-xs'>
-              业务交易层、结算账单层与资金银行层保持独立核对结论，支持点击任意单号正向穿透或反向追溯，绝不混加跨层金额。
-            </SheetDescription>
+          <SheetDescription className='text-xs'>
+            业务、结算、资金三层保持独立核对结论，点击任意单号可正反向追溯，跨层金额分列不相加。
+          </SheetDescription>
+
+          {/* Row 2: Search Form + Quick Preset Select + Compact Actions */}
+          <div className='flex flex-wrap items-center justify-between gap-2 pt-0.5'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <form
+                onSubmit={handleSearchSubmit}
+                className='flex items-center gap-1.5'
+              >
+                <div className='relative w-56 sm:w-64'>
+                  <Search className='pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                  <Input
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder='输入订单/结算/打款/流水号...'
+                    className='h-8 pl-8 font-mono text-xs'
+                  />
+                </div>
+                <Button
+                  type='submit'
+                  size='sm'
+                  variant='secondary'
+                  className='h-8 px-2.5 text-xs'
+                >
+                  穿透
+                </Button>
+              </form>
+
+              <Select
+                value=''
+                onValueChange={(val) => {
+                  if (val) navigateTo(val)
+                }}
+              >
+                <SelectTrigger size='sm' className='h-8 w-[160px] text-xs'>
+                  <SelectValue placeholder='快捷切换单号' />
+                </SelectTrigger>
+                <SelectContent>
+                  {QUICK_LOOKUP_PRESETS.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className='text-xs'>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className='flex items-center gap-1.5'>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1.5 px-2.5 text-xs'
+                onClick={handleDownloadSourceBill}
+              >
+                <Download className='h-3.5 w-3.5' />
+                原件
+              </Button>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1.5 px-2.5 text-xs'
+                onClick={handleExportReconResult}
+              >
+                <FileDown className='h-3.5 w-3.5' />
+                导出
+              </Button>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1.5 px-2.5 text-xs'
+                asChild
+              >
+                <Link
+                  to='/reconciliation/exceptions'
+                  onClick={() => onOpenChange(false)}
+                >
+                  差异处理
+                  <ExternalLink className='h-3 w-3' />
+                </Link>
+              </Button>
+            </div>
           </div>
         </SheetHeader>
 
-        <div className='flex-1 space-y-5 overflow-y-auto px-6 py-5'>
+        <div className='flex-1 overflow-y-auto px-6 py-5'>
           {/* Case 1: Multiple matches disambiguation */}
           {candidates.length > 1 && (
             <div className='space-y-3'>
@@ -810,21 +905,16 @@ export function FullChainDrawer({
                   >
                     <div className='min-w-0 space-y-1'>
                       <div className='flex flex-wrap items-center gap-2'>
-                        <Badge variant='outline' className='text-[11px]'>
+                        <span className='text-xs text-muted-foreground'>
                           {ENTITY_SHORT_LABEL[c.kind]}
-                        </Badge>
+                        </span>
                         <span className='font-mono text-sm font-semibold'>
                           {c.title}
                         </span>
-                        <Badge
-                          variant='outline'
-                          className={cn(
-                            'text-[11px]',
-                            getStatusBadgeClass(c.statusLabel)
-                          )}
-                        >
-                          {c.statusLabel}
-                        </Badge>
+                        <StatusDot
+                          tone={getStatusTone(c.statusLabel)}
+                          label={c.statusLabel}
+                        />
                       </div>
                       <div className='truncate text-xs text-muted-foreground'>
                         {c.subtitle}
@@ -854,13 +944,7 @@ export function FullChainDrawer({
                 支持按订单号、平台交易流水号、结算单号、打款单号或银行入账流水号进行正反向穿透。
               </p>
               <div className='mt-4 flex flex-wrap justify-center gap-2'>
-                {[
-                  { id: 'AMZ-001', label: 'AMZ-001 (结算多扣)' },
-                  { id: 'AMZ-003', label: 'AMZ-003 (待出账)' },
-                  { id: 'SET-01', label: 'SET-01 (结算批次)' },
-                  { id: 'PAY-01', label: 'PAY-01 (拆笔打款)' },
-                  { id: 'BANK-HSBC-0217-01', label: 'BANK-HSBC-0217-01 (流水反查)' },
-                ].map((sample) => (
+                {QUICK_LOOKUP_PRESETS.map((sample) => (
                   <Button
                     key={sample.id}
                     type='button'
@@ -876,57 +960,300 @@ export function FullChainDrawer({
             </div>
           )}
 
-          {/* Case 3: Single resolved chain */}
+          {/* Case 3: Single resolved chain -> L3 2 Tabs */}
           {chain && layerCards && (
-            <>
-              {/* Top 3 Independent Layer Cards */}
-              <div className='grid grid-cols-1 gap-3 md:grid-cols-3'>
-                {(
-                  [
-                    layerCards.business,
-                    layerCards.settlement,
-                    layerCards.funding,
-                  ] as const
-                ).map((card) => {
-                  const isActive = activeLayer === card.layer
-                  return (
-                    <button
-                      key={card.layer}
-                      type='button'
-                      onClick={() => setActiveLayer(card.layer)}
-                      className={cn(
-                        'flex flex-col justify-between gap-2 rounded-lg border p-3.5 text-left transition-all',
-                        isActive
-                          ? 'border-primary bg-primary/[0.03] ring-1 ring-primary/30'
-                          : 'border-border bg-card hover:border-muted-foreground/40 hover:bg-muted/30'
-                      )}
-                    >
-                      <div className='flex items-center justify-between gap-2'>
-                        <span className='text-xs font-semibold tracking-tight text-foreground'>
-                          {card.step}
-                        </span>
-                        <Badge
-                          variant='outline'
-                          className={cn(
-                            'shrink-0 text-[11px] font-medium',
-                            getStatusBadgeClass(card.status)
-                          )}
-                        >
-                          {card.status}
-                        </Badge>
-                      </div>
-                      <div className='truncate font-mono text-xs text-muted-foreground'>
-                        {card.meta}
-                      </div>
-                      <div className='text-xs font-medium text-foreground tabular-nums'>
-                        {card.summary}
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
+            <Tabs
+              value={drawerTab}
+              onValueChange={(v) => setDrawerTab(v as 'overview' | 'details')}
+              className='space-y-4'
+            >
+              <TabsList className='h-9'>
+                <TabsTrigger value='overview' className='px-4 text-xs'>
+                  三层链路概览
+                </TabsTrigger>
+                <TabsTrigger value='details' className='gap-1.5 px-4 text-xs'>
+                  关联单据明细与申诉
+                  {chain.settlement?.status === '结算差异' && (
+                    <span className='h-1.5 w-1.5 rounded-full bg-red-500' />
+                  )}
+                </TabsTrigger>
+              </TabsList>
 
-              <Separator />
+              {/* L3 Tab 1: 三层链路概览 */}
+              <TabsContent value='overview' className='space-y-5'>
+                {/* Top 3 Independent Layer Cards (Anti-wrap layout) */}
+                <div className='grid grid-cols-1 gap-3 md:grid-cols-3'>
+                  {(
+                    [
+                      layerCards.business,
+                      layerCards.settlement,
+                      layerCards.funding,
+                    ] as const
+                  ).map((card) => {
+                    const isActive = activeLayer === card.layer
+                    return (
+                      <button
+                        key={card.layer}
+                        type='button'
+                        onClick={() => setActiveLayer(card.layer, true)}
+                        className={cn(
+                          'flex flex-col justify-between gap-2.5 rounded-lg border p-3.5 text-left transition-all',
+                          isActive
+                            ? 'border-primary bg-primary/[0.03] ring-1 ring-primary/25'
+                            : 'border-border bg-card hover:border-muted-foreground/40 hover:bg-muted/30'
+                        )}
+                      >
+                        <div className='flex items-center justify-between gap-2'>
+                          <span className='text-xs font-semibold tracking-tight text-foreground'>
+                            {card.step}
+                          </span>
+                          <StatusDot
+                            tone={getStatusTone(card.status)}
+                            label={card.status}
+                          />
+                        </div>
+                        <div className='truncate font-mono text-xs text-muted-foreground'>
+                          {card.meta}
+                        </div>
+                        <div className='space-y-1'>
+                          <div className='truncate text-xs font-medium text-foreground tabular-nums'>
+                            {card.summary}
+                          </div>
+                          {card.diffLabel && (
+                            <div
+                              className={cn(
+                                'whitespace-nowrap font-mono text-xs font-semibold tabular-nums',
+                                card.layer === 'settlement'
+                                  ? 'text-destructive'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              )}
+                            >
+                              {card.diffLabel}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Settlement Appeal Quick Banner on Overview */}
+                {chain.settlement?.status === '结算差异' && (
+                  <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-xs'>
+                    <div className='space-y-0.5'>
+                      <div className='font-semibold text-destructive'>
+                        结算层存在费率多扣差异（
+                        {formatCurrencyAmount(
+                          chain.settlement.diffAmount,
+                          chain.settlement.currency,
+                          true
+                        )}
+                        ）
+                      </div>
+                      <p className='text-muted-foreground'>
+                        {sanitizeDemoText(chain.settlement.note)}
+                      </p>
+                    </div>
+                    <div className='flex items-center gap-2'>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        className='h-7 px-2.5 text-xs'
+                        onClick={() => setActiveLayer('settlement', true)}
+                      >
+                        查看费用明细
+                      </Button>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='destructive'
+                        className='h-7 gap-1.5 px-3 text-xs'
+                        onClick={() =>
+                          handleAppealClick(
+                            chain.settlement!.settlementId,
+                            chain.settlement!.diffAmount,
+                            chain.settlement!.currency
+                          )
+                        }
+                      >
+                        <ShieldAlert className='h-3.5 w-3.5' />
+                        发起申诉
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {chain.settlement?.status === '申诉中' && (
+                  <div className='flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'>
+                    <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400' />
+                    <div>
+                      <span className='font-semibold'>平台申诉已提交（申诉中）</span>
+                      ：本批次{' '}
+                      <span className='font-mono font-semibold'>
+                        {chain.settlement.settlementId}
+                      </span>{' '}
+                      针对{' '}
+                      <span className='font-mono font-semibold'>
+                        {chain.settlement.disputedOrderNo ?? '异常费项'}
+                      </span>{' '}
+                      的差异金额{' '}
+                      <span className='font-mono font-semibold tabular-nums'>
+                        {formatCurrencyAmount(
+                          chain.settlement.diffAmount,
+                          chain.settlement.currency,
+                          true
+                        )}
+                      </span>{' '}
+                      保持挂账保留，等待平台赔付结案。
+                    </div>
+                  </div>
+                )}
+
+                {/* Linked Entities & Audit Summary */}
+                <div className='space-y-3 rounded-lg border bg-card p-4'>
+                  <div className='flex items-center justify-between'>
+                    <h4 className='text-xs font-semibold text-foreground'>
+                      单据关联关系与核对摘要
+                    </h4>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-xs text-primary'
+                      onClick={() => setDrawerTab('details')}
+                    >
+                      进入明细与申诉
+                      <ArrowRight className='h-3.5 w-3.5' />
+                    </Button>
+                  </div>
+
+                  <div className='grid grid-cols-1 gap-3 text-xs sm:grid-cols-3'>
+                    <div className='space-y-1.5 rounded-md bg-muted/30 p-3'>
+                      <div className='text-muted-foreground'>关联业务订单</div>
+                      <div className='flex flex-wrap gap-1.5'>
+                        {chain.businessRecords.length > 0 ? (
+                          chain.businessRecords.map((b) => (
+                            <button
+                              key={b.id}
+                              type='button'
+                              onClick={() => navigateTo(b.orderNo, 'business')}
+                              className='inline-flex items-center gap-0.5 rounded border bg-background px-1.5 py-0.5 font-mono text-xs font-medium hover:border-primary hover:text-primary'
+                            >
+                              {b.orderNo}
+                              <ArrowUpRight className='h-3 w-3 opacity-70' />
+                            </button>
+                          ))
+                        ) : (
+                          <span className='text-muted-foreground'>无</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className='space-y-1.5 rounded-md bg-muted/30 p-3'>
+                      <div className='text-muted-foreground'>所属结算批次</div>
+                      <div>
+                        {chain.settlement ? (
+                          <button
+                            type='button'
+                            onClick={() =>
+                              navigateTo(
+                                chain.settlement!.settlementId,
+                                'settlement'
+                              )
+                            }
+                            className='inline-flex items-center gap-0.5 rounded border bg-background px-1.5 py-0.5 font-mono text-xs font-medium hover:border-primary hover:text-primary'
+                          >
+                            {chain.settlement.settlementId}
+                            <ArrowUpRight className='h-3 w-3 opacity-70' />
+                          </button>
+                        ) : (
+                          <span className='text-muted-foreground'>待出账</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className='space-y-1.5 rounded-md bg-muted/30 p-3'>
+                      <div className='text-muted-foreground'>关联打款指令</div>
+                      <div className='flex flex-wrap gap-1.5'>
+                        {chain.fundingRecords.length > 0 ? (
+                          chain.fundingRecords.map((f) => (
+                            <button
+                              key={f.id}
+                              type='button'
+                              onClick={() =>
+                                navigateTo(f.payoutId ?? f.id, 'funding')
+                              }
+                              className='inline-flex items-center gap-0.5 rounded border bg-background px-1.5 py-0.5 font-mono text-xs font-medium hover:border-primary hover:text-primary'
+                            >
+                              {f.payoutId ?? f.id}
+                              <ArrowUpRight className='h-3 w-3 opacity-70' />
+                            </button>
+                          ))
+                        ) : (
+                          <span className='text-muted-foreground'>待打款</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clean Sanitized Notes per Layer */}
+                  <div className='space-y-1.5 border-t pt-3 text-xs text-muted-foreground'>
+                    {chain.businessRecords[0] && (
+                      <p>
+                        <span className='font-medium text-foreground'>业务层：</span>
+                        {sanitizeDemoText(chain.businessRecords[0].note)}
+                      </p>
+                    )}
+                    {chain.settlement && (
+                      <p>
+                        <span className='font-medium text-foreground'>结算层：</span>
+                        {sanitizeDemoText(chain.settlement.note)}
+                      </p>
+                    )}
+                    {chain.fundingRecords[0] && (
+                      <p>
+                        <span className='font-medium text-foreground'>资金层：</span>
+                        {sanitizeDemoText(chain.fundingRecords[0].note)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
+
+              {/* L3 Tab 2: 关联单据明细与申诉 */}
+              <TabsContent value='details' className='space-y-4'>
+                {/* Compact Layer Switcher */}
+                <div className='flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-1'>
+                  {(
+                    [
+                      layerCards.business,
+                      layerCards.settlement,
+                      layerCards.funding,
+                    ] as const
+                  ).map((card) => {
+                    const isActive = activeLayer === card.layer
+                    return (
+                      <button
+                        key={card.layer}
+                        type='button'
+                        onClick={() => setActiveLayer(card.layer)}
+                        className={cn(
+                          'flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs transition-colors',
+                          isActive
+                            ? 'bg-background font-semibold text-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        <span className='whitespace-nowrap'>{card.step}</span>
+                        <StatusDot
+                          tone={getStatusTone(card.status)}
+                          label={card.status}
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
 
               {/* Active Layer Detail Panel */}
               {activeLayer === 'business' && (
@@ -1041,15 +1368,10 @@ export function FullChainDrawer({
                                     )}
                                   </TableCell>
                                   <TableCell className='whitespace-nowrap'>
-                                    <Badge
-                                      variant='outline'
-                                      className={cn(
-                                        'text-[11px]',
-                                        getStatusBadgeClass(b.status)
-                                      )}
-                                    >
-                                      {b.status}
-                                    </Badge>
+                                    <StatusDot
+                                      tone={getStatusTone(b.status)}
+                                      label={b.status}
+                                    />
                                   </TableCell>
                                   <TableCell className='whitespace-nowrap'>
                                     {b.relatedSettlementId ? (
@@ -1093,7 +1415,7 @@ export function FullChainDrawer({
                               </span>
                             </div>
                             <p className='mt-1 text-muted-foreground'>
-                              {b.note}
+                              {sanitizeDemoText(b.note)}
                             </p>
                             {b.crossDayAuditNote && (
                               <div className='mt-1.5 flex items-center gap-1.5 text-amber-700 dark:text-amber-300'>
@@ -1119,16 +1441,11 @@ export function FullChainDrawer({
                       </h3>
                     </div>
                     {chain.settlement && (
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <Badge
-                          variant='outline'
-                          className={cn(
-                            'text-xs',
-                            getStatusBadgeClass(chain.settlement.status)
-                          )}
-                        >
-                          {chain.settlement.status}
-                        </Badge>
+                      <div className='flex flex-wrap items-center gap-2.5'>
+                        <StatusDot
+                          tone={getStatusTone(chain.settlement.status)}
+                          label={chain.settlement.status}
+                        />
                         {chain.settlement.status === '结算差异' && (
                           <Button
                             type='button'
@@ -1164,12 +1481,7 @@ export function FullChainDrawer({
                         <span className='text-sm font-medium'>
                           当前订单尚未出账
                         </span>
-                        <Badge
-                          variant='outline'
-                          className={getStatusBadgeClass('待出账')}
-                        >
-                          待出账
-                        </Badge>
+                        <StatusDot tone='neutral' label='待出账' />
                       </div>
                       <p className='mx-auto mt-1.5 max-w-lg text-xs text-muted-foreground'>
                         订单{' '}
@@ -1474,7 +1786,7 @@ export function FullChainDrawer({
                       </div>
 
                       <div className='rounded-lg border bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground'>
-                        {chain.settlement.note}
+                        {sanitizeDemoText(chain.settlement.note)}
                       </div>
                     </>
                   )}
@@ -1514,12 +1826,7 @@ export function FullChainDrawer({
                         <span className='text-sm font-medium'>
                           尚未进入打款阶段
                         </span>
-                        <Badge
-                          variant='outline'
-                          className={getStatusBadgeClass('待打款')}
-                        >
-                          待打款
-                        </Badge>
+                        <StatusDot tone='neutral' label='待打款' />
                       </div>
                       <p className='mx-auto mt-1.5 max-w-lg text-xs text-muted-foreground'>
                         当前单据尚未出账打款，系统不生成 $0.00 虚拟打款记录，也不计入银行在途或资金短款。
@@ -1690,24 +1997,13 @@ export function FullChainDrawer({
                                       {f.payoutId ?? f.id}
                                       <ArrowUpRight className='h-3.5 w-3.5' />
                                     </button>
-                                    <Badge
-                                      variant='outline'
-                                      className={cn(
-                                        'text-[11px]',
-                                        getStatusBadgeClass(f.progressStatus)
-                                      )}
-                                    >
+                                    <span className='text-xs text-muted-foreground'>
                                       {f.progressStatus}
-                                    </Badge>
-                                    <Badge
-                                      variant='outline'
-                                      className={cn(
-                                        'text-[11px]',
-                                        getStatusBadgeClass(f.reconStatus)
-                                      )}
-                                    >
-                                      {f.reconStatus}
-                                    </Badge>
+                                    </span>
+                                    <StatusDot
+                                      tone={getStatusTone(f.reconStatus)}
+                                      label={f.reconStatus}
+                                    />
                                   </div>
                                   <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
                                     <span>打款日 {f.payoutDate}</span>
@@ -1766,7 +2062,7 @@ export function FullChainDrawer({
                               </div>
 
                               <p className='mt-2 text-xs text-muted-foreground'>
-                                {f.note}
+                                {sanitizeDemoText(f.note)}
                               </p>
 
                               {/* Nested Bank Statement Allocations */}
@@ -1846,46 +2142,10 @@ export function FullChainDrawer({
                   )}
                 </section>
               )}
-            </>
+              </TabsContent>
+            </Tabs>
           )}
         </div>
-
-        <SheetFooter className='border-t px-6 py-4'>
-          <div className='flex w-full flex-wrap items-center justify-between gap-2'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                className='gap-1.5 text-xs'
-                onClick={handleDownloadSourceBill}
-              >
-                <Download className='h-3.5 w-3.5' />
-                下载原始账单
-              </Button>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                className='gap-1.5 text-xs'
-                onClick={handleExportReconResult}
-              >
-                <FileDown className='h-3.5 w-3.5' />
-                导出对账结果
-              </Button>
-            </div>
-
-            <Button type='button' size='sm' className='gap-1.5 text-xs' asChild>
-              <Link
-                to='/reconciliation/exceptions'
-                onClick={() => onOpenChange(false)}
-              >
-                前往差异处理中心
-                <ExternalLink className='h-3.5 w-3.5' />
-              </Link>
-            </Button>
-          </div>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

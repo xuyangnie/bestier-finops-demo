@@ -9,15 +9,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +33,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -49,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import type {
   AllocationRuleItem,
@@ -76,15 +70,18 @@ export function FxAllocationTab({
   onUpdateRate,
   onUpdateAllocationRule,
 }: FxAllocationTabProps) {
+  const [activeTab, setActiveTab] = useState<'fx-rates' | 'allocation-rules'>(
+    'fx-rates'
+  )
   const [rateFilter, setRateFilter] = useState<string>('全部口径')
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  // Edit FX dialog
+  // Edit FX sheet
   const [editingRate, setEditingRate] = useState<ExchangeRateItem | null>(null)
   const [formRateRmb, setFormRateRmb] = useState('')
   const [formRateUsd, setFormRateUsd] = useState('')
 
-  // Edit Allocation rule dialog
+  // Edit Allocation rule sheet
   const [editingRule, setEditingRule] = useState<AllocationRuleItem | null>(null)
   const [formBasis, setFormBasis] = useState('')
   const [formFormula, setFormFormula] = useState('')
@@ -107,7 +104,12 @@ export function FxAllocationTab({
     if (!editingRate) return
     const nextRmb = Number(formRateRmb)
     const nextUsd = Number(formRateUsd)
-    if (!Number.isFinite(nextRmb) || nextRmb <= 0 || !Number.isFinite(nextUsd) || nextUsd <= 0) {
+    if (
+      !Number.isFinite(nextRmb) ||
+      nextRmb <= 0 ||
+      !Number.isFinite(nextUsd) ||
+      nextUsd <= 0
+    ) {
       toast.error('请输入有效的正数汇率')
       return
     }
@@ -138,27 +140,40 @@ export function FxAllocationTab({
   }
 
   return (
-    <div className='flex flex-col gap-6'>
-      {/* Multi-currency Exchange Rates */}
-      <Card>
-        <CardHeader className='pb-4'>
-          <div className='flex flex-wrap items-center justify-between gap-4'>
-            <div>
-              <CardTitle className='flex items-center gap-2 text-base'>
-                <Coins className='h-4 w-4 text-primary' />
-                多币种汇率维表（账期 2026-02）
-              </CardTitle>
-              <CardDescription className='mt-1'>
-                区分「月度统一记账汇率」（月度利润表折算，基准{' '}
-                <span className='font-medium text-foreground tabular-nums'>
+    <div className='flex flex-col gap-4'>
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) =>
+          setActiveTab(v as 'fx-rates' | 'allocation-rules')
+        }
+        className='gap-4'
+      >
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <TabsList>
+            <TabsTrigger value='fx-rates' className='gap-1.5 px-3'>
+              <span>多币种汇率表</span>
+              <span className='font-mono text-xs text-muted-foreground tabular-nums'>
+                {exchangeRates.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value='allocation-rules' className='gap-1.5 px-3'>
+              <span>分摊与关账规则</span>
+              <span className='font-mono text-xs text-muted-foreground tabular-nums'>
+                {allocationRules.length}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+
+          {activeTab === 'fx-rates' ? (
+            <div className='flex items-center gap-3'>
+              <span className='hidden text-xs text-muted-foreground md:inline'>
+                月度折算基准{' '}
+                <span className='font-mono font-medium text-foreground tabular-nums'>
                   1 USD = 7.2000 RMB
                 </span>
-                ）与「交易日汇率」（银行结汇与汇兑损益核销）
-              </CardDescription>
-            </div>
-            <div className='flex items-center gap-2'>
+              </span>
               <Select value={rateFilter} onValueChange={setRateFilter}>
-                <SelectTrigger className='w-44'>
+                <SelectTrigger className='h-9 w-44 text-xs'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -170,10 +185,29 @@ export function FxAllocationTab({
                 </SelectContent>
               </Select>
             </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className='rounded-md border'>
+          ) : (
+            <div className='flex items-center gap-3'>
+              <span className='font-mono text-xs text-muted-foreground tabular-nums'>
+                当前版本 {currentVersion.version} · 生效自{' '}
+                {currentVersion.effectiveFrom}
+              </span>
+              <Button
+                size='sm'
+                variant='outline'
+                className='h-9 gap-1.5 text-xs'
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History className='h-3.5 w-3.5' />
+                历史版本（
+                <span className='tabular-nums'>{ruleVersions.length}</span>）
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Tab 1: Multi-currency Exchange Rates */}
+        <TabsContent value='fx-rates' className='mt-0'>
+          <div className='rounded-lg border bg-card'>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -181,14 +215,15 @@ export function FxAllocationTab({
                   <TableHead>汇率口径</TableHead>
                   <TableHead className='text-right'>兑 RMB 汇率</TableHead>
                   <TableHead className='text-right'>兑 USD 汇率</TableHead>
-                  <TableHead>生效周期与来源</TableHead>
-                  <TableHead className='text-right'>操作</TableHead>
+                  <TableHead>生效周期</TableHead>
+                  <TableHead>来源</TableHead>
+                  <TableHead className='w-16 text-right'>操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredRates.map((rate) => (
                   <TableRow key={rate.id}>
-                    <TableCell>
+                    <TableCell className='whitespace-nowrap'>
                       <div className='flex items-center gap-2'>
                         <span className='font-mono text-sm font-semibold'>
                           {rate.currency}
@@ -197,42 +232,26 @@ export function FxAllocationTab({
                           {rate.currencyName}
                         </span>
                         {rate.isBase && (
-                          <Badge
-                            variant='outline'
-                            className='border-emerald-500/40 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300'
-                          >
-                            默认记账基准
-                          </Badge>
+                          <span className='rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground'>
+                            记账基准
+                          </span>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          rate.rateType === '月度统一记账汇率'
-                            ? 'secondary'
-                            : 'outline'
-                        }
-                        className='font-normal'
-                      >
-                        {rate.rateType}
-                      </Badge>
+                    <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
+                      {rate.rateType}
                     </TableCell>
-                    <TableCell className='text-right font-mono text-sm font-medium tabular-nums'>
+                    <TableCell className='text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap'>
                       {rate.rateToRmb.toFixed(4)}
                     </TableCell>
-                    <TableCell className='text-right font-mono text-sm tabular-nums'>
+                    <TableCell className='text-right font-mono text-sm tabular-nums whitespace-nowrap'>
                       {rate.rateToUsd.toFixed(4)}
                     </TableCell>
-                    <TableCell>
-                      <div className='flex flex-col gap-0.5 text-xs'>
-                        <span className='tabular-nums'>
-                          {rate.effectivePeriod}
-                        </span>
-                        <span className='text-muted-foreground'>
-                          {rate.source}
-                        </span>
-                      </div>
+                    <TableCell className='font-mono text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
+                      {rate.effectivePeriod}
+                    </TableCell>
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
+                      {rate.source}
                     </TableCell>
                     <TableCell className='text-right'>
                       <DropdownMenu>
@@ -263,68 +282,39 @@ export function FxAllocationTab({
               </TableBody>
             </Table>
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
 
-      {/* Allocation Rules & Versioning */}
-      <Card>
-        <CardHeader className='pb-4'>
-          <div className='flex flex-wrap items-center justify-between gap-4'>
-            <div>
-              <div className='flex flex-wrap items-center gap-2'>
-                <CardTitle className='flex items-center gap-2 text-base'>
-                  <SlidersHorizontal className='h-4 w-4 text-primary' />
-                  费用分摊与账期口径规则
-                </CardTitle>
-                <Badge className='bg-emerald-600/15 font-mono text-xs text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300'>
-                  {currentVersion.version} · 生效账期 {currentVersion.effectiveFrom}{' '}
-                  起
-                </Badge>
-              </div>
-              <CardDescription className='mt-1'>
-                定义头程海运、海外仓月租、店铺公共广告及跨平台时区的统一核算规则；所有变更自动版本化留痕，支持按历史版本回溯重算
-              </CardDescription>
-            </div>
-            <Button
-              size='sm'
-              variant='outline'
-              className='h-8 gap-1.5 text-xs'
-              onClick={() => setHistoryOpen(true)}
-            >
-              <History className='h-3.5 w-3.5' />
-              历史版本（
-              <span className='tabular-nums'>{ruleVersions.length}</span>）
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
+        {/* Tab 2: Allocation & Closing Rules (2x2 Grid) */}
+        <TabsContent value='allocation-rules' className='mt-0'>
           <div className='grid gap-4 md:grid-cols-2'>
             {allocationRules.map((rule) => (
               <div
                 key={rule.id}
-                className='flex flex-col justify-between rounded-lg border bg-card p-4'
+                className='flex flex-col justify-between rounded-lg border bg-card p-5'
               >
-                <div className='space-y-2'>
-                  <div className='flex items-start justify-between gap-2'>
+                <div className='space-y-2.5'>
+                  <div className='flex items-start justify-between gap-3'>
                     <div className='flex items-center gap-2'>
                       {rule.category === '账期口径' ? (
-                        <Globe className='h-4 w-4 text-sky-600 dark:text-sky-400' />
+                        <Globe className='h-4 w-4 shrink-0 text-muted-foreground' />
                       ) : (
-                        <ArrowRightLeft className='h-4 w-4 text-primary' />
+                        <ArrowRightLeft className='h-4 w-4 shrink-0 text-muted-foreground' />
                       )}
-                      <span className='font-medium'>{rule.name}</span>
+                      <span className='font-medium text-foreground'>
+                        {rule.name}
+                      </span>
                     </div>
-                    <Badge variant='secondary' className='shrink-0 text-xs'>
+                    <span className='shrink-0 rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
                       {rule.basis}
-                    </Badge>
+                    </span>
                   </div>
                   <p className='text-xs leading-relaxed text-muted-foreground'>
                     {rule.formulaDesc}
                   </p>
                 </div>
 
-                <div className='mt-4 flex items-center justify-between border-t pt-3'>
-                  <span className='text-[11px] text-muted-foreground'>
+                <div className='mt-5 flex items-center justify-between border-t pt-3'>
+                  <span className='text-xs text-muted-foreground'>
                     {rule.scope}
                   </span>
                   <Button
@@ -340,15 +330,12 @@ export function FxAllocationTab({
               </div>
             ))}
           </div>
-        </CardContent>
-      </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Rule Version History Sheet */}
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <History className='h-4 w-4 text-primary' />
@@ -366,24 +353,16 @@ export function FxAllocationTab({
                   className='flex flex-col gap-2 rounded-lg border bg-card p-3.5 text-xs'
                 >
                   <div className='flex items-center justify-between gap-2'>
-                    <div className='flex items-center gap-2'>
+                    <div className='flex items-center gap-2.5'>
                       <span className='font-mono text-sm font-semibold'>
                         {ver.version}
                       </span>
-                      <Badge
-                        variant={ver.isCurrent ? 'default' : 'outline'}
-                        className='text-[10px]'
-                      >
+                      <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums'>
                         生效账期 {ver.effectiveFrom} ~ {ver.effectiveTo}
-                      </Badge>
+                      </span>
                     </div>
                     {ver.isCurrent && (
-                      <Badge
-                        variant='outline'
-                        className='border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300'
-                      >
-                        当前生效
-                      </Badge>
+                      <StatusDot tone='success' label='当前生效' />
                     )}
                   </div>
                   <p className='leading-relaxed text-muted-foreground'>
@@ -407,10 +386,7 @@ export function FxAllocationTab({
           if (!open) setEditingRate(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Coins className='h-4 w-4 text-primary' />
@@ -465,10 +441,7 @@ export function FxAllocationTab({
           if (!open) setEditingRule(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <SlidersHorizontal className='h-4 w-4 text-primary' />

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   AlertTriangle,
-  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Clock,
@@ -16,7 +15,6 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -43,6 +41,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot, type StatusDotTone } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -72,68 +71,40 @@ export interface VoucherAdjustmentsProps {
 type CategoryFilter = 'ALL' | AdjustmentCase['category']
 
 type ColumnKey =
-  | 'category'
-  | 'originalVoucherNo'
-  | 'period'
   | 'reason'
   | 'proposedAction'
   | 'amount'
+  | 'targetPeriod'
   | 'status'
+  | 'category'
+  | 'originalPeriod'
+  | 'direction'
   | 'owner'
 
 const COLUMN_LABELS: Record<ColumnKey, string> = {
-  category: '类型',
-  originalVoucherNo: '原凭证号',
-  period: '原期间 / 目标期间',
   reason: '调整原因',
   proposedAction: '拟处理方式',
-  amount: '变动/未清金额',
+  amount: '变动金额',
+  targetPeriod: '目标期间',
   status: '处理进度',
+  category: '调整类型',
+  originalPeriod: '原期间',
+  direction: '金额方向',
   owner: '责任人',
 }
 
-function getCategoryBadgeClass(category: AdjustmentCase['category']): string {
-  switch (category) {
-    case '跨期补记':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-    case '重复冲销':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-    case '长款暂收跟踪':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-    case '短款应收跟踪':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-    case '退款重分类':
-      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-  }
-}
-
-function getStatusBadgeClass(status: AdjustmentCase['status']): string {
+function getStatusTone(status: AdjustmentCase['status']): StatusDotTone {
   switch (status) {
     case '待审批':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
     case '待制证':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
     case '待核实':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
     case '待退平台':
-      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+      return 'warning'
     case '待补款':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+      return 'info'
     case '已关闭':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-  }
-}
-
-function getDirectionBadgeClass(direction: AdjustmentCase['direction']): string {
-  switch (direction) {
-    case '补记费用':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-    case '冲销费用':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-    case '未清暂收（多收）':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-    case '剩余应收（少收）':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+      return 'success'
   }
 }
 
@@ -231,13 +202,14 @@ export function VoucherAdjustments({
   const [visibleColumns, setVisibleColumns] = useState<
     Record<ColumnKey, boolean>
   >({
-    category: true,
-    originalVoucherNo: true,
-    period: true,
     reason: true,
-    proposedAction: false,
+    proposedAction: true,
     amount: true,
+    targetPeriod: true,
     status: true,
+    category: false,
+    originalPeriod: false,
+    direction: false,
     owner: false,
   })
 
@@ -330,27 +302,17 @@ export function VoucherAdjustments({
           </DropdownMenu>
         </div>
 
-        {/* Main Single-Row Atomic Table */}
-        <div className='overflow-x-auto rounded-md border'>
+        {/* Main 7-Column Default Table (0 horizontal overflow at 1440px, no sticky overlay) */}
+        <div className='rounded-md border bg-card'>
           <Table>
             <TableHeader>
               <TableRow className='bg-muted/40 hover:bg-muted/40'>
                 <TableHead className='whitespace-nowrap text-xs'>
-                  单号
+                  调整单号 / 原凭证
                 </TableHead>
                 {visibleColumns.category && (
                   <TableHead className='whitespace-nowrap text-xs'>
-                    类型
-                  </TableHead>
-                )}
-                {visibleColumns.originalVoucherNo && (
-                  <TableHead className='whitespace-nowrap text-xs'>
-                    原凭证号
-                  </TableHead>
-                )}
-                {visibleColumns.period && (
-                  <TableHead className='whitespace-nowrap text-xs'>
-                    原期间 / 目标期间
+                    调整类型
                   </TableHead>
                 )}
                 {visibleColumns.reason && (
@@ -363,9 +325,24 @@ export function VoucherAdjustments({
                     拟处理方式
                   </TableHead>
                 )}
+                {visibleColumns.direction && (
+                  <TableHead className='whitespace-nowrap text-xs'>
+                    金额方向
+                  </TableHead>
+                )}
                 {visibleColumns.amount && (
                   <TableHead className='whitespace-nowrap text-right text-xs'>
-                    变动/未清金额
+                    变动金额 (USD)
+                  </TableHead>
+                )}
+                {visibleColumns.originalPeriod && (
+                  <TableHead className='whitespace-nowrap text-xs'>
+                    原期间
+                  </TableHead>
+                )}
+                {visibleColumns.targetPeriod && (
+                  <TableHead className='whitespace-nowrap text-xs'>
+                    目标期间
                   </TableHead>
                 )}
                 {visibleColumns.status && (
@@ -378,7 +355,7 @@ export function VoucherAdjustments({
                     责任人
                   </TableHead>
                 )}
-                <TableHead className='sticky right-0 w-[56px] whitespace-nowrap bg-card text-right text-xs shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
+                <TableHead className='w-[64px] whitespace-nowrap text-right text-xs'>
                   操作
                 </TableHead>
               </TableRow>
@@ -387,7 +364,7 @@ export function VoucherAdjustments({
               {filteredAdjustments.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={10}
+                    colSpan={11}
                     className='h-24 text-center text-xs text-muted-foreground'
                   >
                     暂无符合条件的调整与差异跟踪记录
@@ -399,80 +376,48 @@ export function VoucherAdjustments({
                   return (
                     <TableRow
                       key={adj.id}
-                      className='cursor-pointer'
+                      className='cursor-pointer hover:bg-muted/50'
                       onClick={() => setSelectedId(adj.id)}
                     >
-                      {/* 单号（调整单/复用差异号） */}
+                      {/* 调整单号 / 原凭证 */}
                       <TableCell className='whitespace-nowrap'>
-                        <div className='flex items-center gap-1.5'>
-                          <span className='font-mono text-xs font-medium text-foreground'>
-                            {adj.adjustmentNo}
-                          </span>
-                          {isReusedDiff && (
-                            <Badge
-                              variant='outline'
-                              className='border-slate-500/30 bg-slate-500/10 px-1.5 py-0 text-[10px] font-normal text-slate-600 dark:text-slate-300'
+                        <div className='flex flex-col gap-0.5'>
+                          <div className='flex items-center gap-1.5'>
+                            <span className='font-mono text-xs font-medium text-foreground'>
+                              {adj.adjustmentNo}
+                            </span>
+                            {isReusedDiff && (
+                              <span className='text-[11px] text-muted-foreground'>
+                                · 复用差异号
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className='flex items-center gap-1 text-[11px] text-muted-foreground'
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span>原凭证</span>
+                            <Button
+                              variant='link'
+                              size='sm'
+                              className='h-auto gap-0.5 p-0 font-mono text-[11px] text-muted-foreground hover:text-primary'
+                              onClick={() =>
+                                onJumpToVoucher(adj.originalVoucherNo)
+                              }
                             >
-                              复用差异号
-                            </Badge>
-                          )}
+                              {adj.originalVoucherNo}
+                              <ArrowUpRight className='h-3 w-3' />
+                            </Button>
+                          </div>
                         </div>
                       </TableCell>
 
-                      {/* 类型 */}
+                      {/* 调整类型（默认收进列设置，纯中性灰文本） */}
                       {visibleColumns.category && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={`text-[11px] font-medium ${getCategoryBadgeClass(adj.category)}`}
-                          >
+                          <span className='rounded bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground'>
                             {adj.category}
-                          </Badge>
-                        </TableCell>
-                      )}
-
-                      {/* 原凭证号 */}
-                      {visibleColumns.originalVoucherNo && (
-                        <TableCell
-                          className='whitespace-nowrap'
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Button
-                            variant='link'
-                            size='sm'
-                            className='h-auto gap-0.5 p-0 font-mono text-xs'
-                            onClick={() => onJumpToVoucher(adj.originalVoucherNo)}
-                          >
-                            {adj.originalVoucherNo}
-                            <ArrowUpRight className='h-3 w-3' />
-                          </Button>
-                        </TableCell>
-                      )}
-
-                      {/* 原期间 / 目标期间 */}
-                      {visibleColumns.period && (
-                        <TableCell className='whitespace-nowrap'>
-                          <div className='flex items-center gap-1.5 font-mono text-xs'>
-                            <span
-                              className={
-                                adj.originalPeriodStatus === '关闭'
-                                  ? 'font-medium text-amber-700 dark:text-amber-400'
-                                  : 'text-foreground'
-                              }
-                            >
-                              {adj.originalPeriod}
-                            </span>
-                            {adj.originalPeriodStatus === '关闭' && (
-                              <Badge
-                                variant='outline'
-                                className='border-amber-500/30 bg-amber-500/10 px-1 py-0 text-[10px] text-amber-700 dark:text-amber-300'
-                              >
-                                已关账
-                              </Badge>
-                            )}
-                            <ArrowRight className='h-3 w-3 text-muted-foreground' />
-                            <span>{adj.targetPeriod}</span>
-                          </div>
+                          </span>
                         </TableCell>
                       )}
 
@@ -481,15 +426,18 @@ export function VoucherAdjustments({
                         <TableCell>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className='max-w-[240px] cursor-default truncate text-xs text-muted-foreground'>
+                              <div className='max-w-[200px] cursor-default truncate text-xs text-muted-foreground'>
                                 {adj.reason}
                               </div>
                             </TooltipTrigger>
                             <TooltipContent
                               side='top'
-                              className='max-w-sm text-xs leading-relaxed'
+                              className='max-w-sm space-y-1 text-xs leading-relaxed'
                             >
-                              {adj.reason}
+                              <div>{adj.reason}</div>
+                              <div className='text-[11px] text-muted-foreground'>
+                                类型：{adj.category} · 责任人：{adj.owner}
+                              </div>
                             </TooltipContent>
                           </Tooltip>
                         </TableCell>
@@ -502,42 +450,81 @@ export function VoucherAdjustments({
                         </TableCell>
                       )}
 
-                      {/* 变动/未清金额（带方向徽标，绝不互相抵消） */}
+                      {/* 金额方向（默认收进列设置） */}
+                      {visibleColumns.direction && (
+                        <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
+                          {adj.direction}
+                        </TableCell>
+                      )}
+
+                      {/* 变动金额 */}
                       {visibleColumns.amount && (
                         <TableCell className='whitespace-nowrap text-right'>
-                          <div className='inline-flex items-center justify-end gap-1.5'>
-                            <Badge
-                              variant='outline'
-                              className={`px-1.5 py-0 text-[10px] font-medium ${getDirectionBadgeClass(adj.direction)}`}
-                            >
-                              {adj.direction}
-                            </Badge>
-                            <span
-                              className={`font-mono text-xs font-medium tabular-nums ${
-                                adj.deltaAmountUsd === 0
-                                  ? 'text-muted-foreground'
-                                  : adj.deltaAmountUsd < 0
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-emerald-700 dark:text-emerald-400'
-                              }`}
-                            >
-                              {adj.deltaAmountUsd === 0
-                                ? formatUsd(0)
-                                : formatUsd(adj.deltaAmountUsd, true)}
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span
+                                className={`cursor-default font-mono text-xs font-medium tabular-nums ${
+                                  adj.deltaAmountUsd === 0
+                                    ? 'text-muted-foreground'
+                                    : adj.deltaAmountUsd < 0
+                                      ? 'text-destructive'
+                                      : 'text-foreground'
+                                }`}
+                              >
+                                {adj.deltaAmountUsd === 0
+                                  ? formatUsd(0)
+                                  : formatUsd(adj.deltaAmountUsd, true)}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='text-xs'>
+                              {adj.direction}（独立分向追踪，不与反向差异抵消）
+                            </TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                      )}
+
+                      {/* 原期间（默认收进列设置） */}
+                      {visibleColumns.originalPeriod && (
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                          {adj.originalPeriod}
+                          {adj.originalPeriodStatus === '关闭' && (
+                            <span className='ml-1 font-sans text-[11px] text-muted-foreground'>
+                              (已关账)
                             </span>
-                          </div>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {/* 目标期间 */}
+                      {visibleColumns.targetPeriod && (
+                        <TableCell className='whitespace-nowrap'>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className='cursor-default font-mono text-xs text-foreground'>
+                                {adj.targetPeriod}
+                                {adj.originalPeriodStatus === '关闭' && (
+                                  <span className='ml-1.5 font-sans text-[11px] text-muted-foreground'>
+                                    · 已关账跨期
+                                  </span>
+                                )}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='text-xs'>
+                              原期间 {adj.originalPeriod}（
+                              {adj.originalPeriodStatus}）→ 目标期间{' '}
+                              {adj.targetPeriod}
+                            </TooltipContent>
+                          </Tooltip>
                         </TableCell>
                       )}
 
                       {/* 处理进度 */}
                       {visibleColumns.status && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={`text-[11px] font-medium ${getStatusBadgeClass(adj.status)}`}
-                          >
-                            {adj.status}
-                          </Badge>
+                          <StatusDot
+                            tone={getStatusTone(adj.status)}
+                            label={adj.status}
+                          />
                         </TableCell>
                       )}
 
@@ -550,7 +537,7 @@ export function VoucherAdjustments({
 
                       {/* 操作 */}
                       <TableCell
-                        className='sticky right-0 whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
+                        className='w-[64px] whitespace-nowrap text-right'
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>
@@ -609,32 +596,24 @@ export function VoucherAdjustments({
             if (!open) setSelectedId(null)
           }}
         >
-          <SheetContent className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'>
+          <SheetContent side='right' size='l2'>
             {selectedAdj && (
               <>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
+                  <div className='flex flex-wrap items-center gap-2.5'>
                     <SheetTitle className='font-mono text-base'>
                       {selectedAdj.adjustmentNo}
                     </SheetTitle>
-                    <Badge
-                      variant='outline'
-                      className={`text-xs ${getCategoryBadgeClass(selectedAdj.category)}`}
-                    >
+                    <StatusDot
+                      tone={getStatusTone(selectedAdj.status)}
+                      label={selectedAdj.status}
+                    />
+                    <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
                       {selectedAdj.category}
-                    </Badge>
-                    <Badge
-                      variant='outline'
-                      className={`text-xs ${getStatusBadgeClass(selectedAdj.status)}`}
-                    >
-                      {selectedAdj.status}
-                    </Badge>
-                    <Badge
-                      variant='outline'
-                      className={`text-xs ${getDirectionBadgeClass(selectedAdj.direction)}`}
-                    >
+                    </span>
+                    <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
                       {selectedAdj.direction}
-                    </Badge>
+                    </span>
                   </div>
                   <SheetDescription className='mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs'>
                     <span>渠道：{selectedAdj.channel}</span>
@@ -686,12 +665,9 @@ export function VoucherAdjustments({
                         <div className='rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5'>
                           <div className='flex items-center justify-between text-xs text-amber-700 dark:text-amber-300'>
                             <span>本期补记差额</span>
-                            <Badge
-                              variant='outline'
-                              className={`text-[10px] ${getDirectionBadgeClass(selectedAdj.direction)}`}
-                            >
+                            <span className='rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground'>
                               {selectedAdj.direction}
-                            </Badge>
+                            </span>
                           </div>
                           <div className='mt-1 font-mono text-lg font-semibold text-amber-700 tabular-nums dark:text-amber-300'>
                             {formatUsd(selectedAdj.deltaAmountUsd, true)}
@@ -737,24 +713,21 @@ export function VoucherAdjustments({
                             <span className='text-xs font-semibold'>
                               原分录（{selectedAdj.originalVoucherNo}）
                             </span>
-                            <Badge variant='outline' className='font-mono text-[10px]'>
+                            <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground'>
                               原金额 {formatUsd(selectedAdj.originalAmountUsd)}
-                            </Badge>
+                            </span>
                           </div>
                           <EntryLinesTable entries={selectedAdj.originalEntries} />
                         </div>
 
                         <div className='space-y-2'>
                           <div className='flex items-center justify-between'>
-                            <span className='text-xs font-semibold text-rose-700 dark:text-rose-300'>
+                            <span className='text-xs font-semibold text-destructive'>
                               反向冲销分录（拟生成草稿）
                             </span>
-                            <Badge
-                              variant='outline'
-                              className='border-rose-500/30 bg-rose-500/10 font-mono text-[10px] text-rose-700 dark:text-rose-300'
-                            >
+                            <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-destructive'>
                               冲销 {formatUsd(selectedAdj.deltaAmountUsd, true)}
-                            </Badge>
+                            </span>
                           </div>
                           <EntryLinesTable entries={selectedAdj.proposedEntries} />
                         </div>
@@ -798,12 +771,9 @@ export function VoucherAdjustments({
                         <div className='rounded-lg border border-primary/25 bg-primary/5 p-3.5'>
                           <div className='flex items-center justify-between text-xs'>
                             <span className='text-muted-foreground'>当前未清余额</span>
-                            <Badge
-                              variant='outline'
-                              className={`text-[10px] ${getDirectionBadgeClass(selectedAdj.direction)}`}
-                            >
+                            <span className='rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground'>
                               {selectedAdj.direction}
-                            </Badge>
+                            </span>
                           </div>
                           <div className='mt-1 font-mono text-lg font-semibold tabular-nums'>
                             {formatUsd(Math.abs(selectedAdj.deltaAmountUsd))}

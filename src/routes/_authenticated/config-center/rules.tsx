@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Badge } from '@/components/ui/badge'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -97,29 +96,22 @@ function ConfigCenterRulesPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <h1 className='text-2xl font-bold tracking-tight'>
-              汇率与分摊规则
-            </h1>
-            <p className='mt-1 text-sm text-muted-foreground'>
+      <Main className='flex flex-1 flex-col gap-5'>
+        <div className='flex items-start justify-between gap-4'>
+          <div className='min-w-0'>
+            <div className='flex items-center gap-3'>
+              <h1 className='text-2xl font-bold tracking-tight whitespace-nowrap'>
+                汇率与分摊规则
+              </h1>
+              <span className='shrink-0 rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
+                2026-02 · {currentRuleVersion.version}
+              </span>
+            </div>
+            <p className='mt-1 truncate text-sm text-muted-foreground'>
               维护多币种记账汇率与交易日汇率，配置头程海运、海外仓月租、公共广告及跨平台账期口径的版本化分摊规则
             </p>
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Badge
-              variant='outline'
-              className='px-3 py-1 text-xs font-normal tabular-nums'
-            >
-              默认账期 2026-02
-            </Badge>
-            <Badge
-              variant='outline'
-              className='border-emerald-500/40 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-            >
-              核算规则 {currentRuleVersion.version}
-            </Badge>
+          <div className='flex shrink-0 items-center gap-2'>
             <BusinessFlowMoreButton
               flowId='fx-rules'
               currentNodeId='cfg-step-1'

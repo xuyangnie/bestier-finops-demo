@@ -57,10 +57,7 @@ import {
   type MetricDomain,
   type MetricSpecItem,
 } from '../data/governance-data'
-import {
-  getApprovalStatusBadgeClass,
-  MetricDetailSheet,
-} from './metric-info-popover'
+import { MetricDetailSheet } from './metric-info-popover'
 
 interface DraftRevisionState {
   version: string
@@ -80,6 +77,31 @@ const ALL_DOMAINS: MetricDomain[] = [
   '渠道结算',
 ]
 
+function ApprovalStatusDot({ status }: { status: MetricApprovalStatus }) {
+  if (status === '已生效') {
+    return (
+      <span className='inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-foreground'>
+        <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500' />
+        <span>已生效</span>
+      </span>
+    )
+  }
+  if (status === '待确认') {
+    return (
+      <span className='inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-amber-700 dark:text-amber-400'>
+        <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500' />
+        <span>待确认</span>
+      </span>
+    )
+  }
+  return (
+    <span className='inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground'>
+      <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/50' />
+      <span>草稿</span>
+    </span>
+  )
+}
+
 export interface MetricsTabProps {
   initialMetricId?: string
 }
@@ -97,11 +119,13 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
   const [ownerFilter, setOwnerFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
 
-  // 列设置（默认保持原子单行精简列）
+  // 默认严格展示 6 列（指标名称/编码、业务域、当前口径摘要、版本、确认状态、操作）
+  // 原「公式 / 责任人 / 单位」等辅助列收进列设置与 L2 75vw 详情抽屉
   const [visibleCols, setVisibleCols] = useState({
     metricId: false,
-    domain: true,
-    owner: true,
+    unit: false,
+    formula: false,
+    owner: false,
     channels: false,
     effectiveMonth: false,
     lastVerifiedDate: false,
@@ -117,7 +141,10 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
   const [disputeInput, setDisputeInput] = useState('')
 
   useEffect(() => {
-    if (initialMetricId && METRIC_SPECS.some((m) => m.metricId === initialMetricId)) {
+    if (
+      initialMetricId &&
+      METRIC_SPECS.some((m) => m.metricId === initialMetricId)
+    ) {
       setSelectedMetricId(initialMetricId)
       setOpenRevisionOnShow(false)
       setSheetOpen(true)
@@ -175,7 +202,8 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
           ...m,
           approvalStatus: nextStatus,
           disputeNote: nextStatus === '草稿' ? disputeNote : undefined,
-          lastVerifiedDate: nextStatus === '已生效' ? today : m.lastVerifiedDate,
+          lastVerifiedDate:
+            nextStatus === '已生效' ? today : m.lastVerifiedDate,
           signOffs:
             nextStatus === '已生效'
               ? m.signOffs.map((s) =>
@@ -196,7 +224,9 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
 
   const handleApproveEffective = (metric: MetricSpecItem) => {
     updateMetricStatus(metric.metricId, '已生效')
-    toast.success(`「${metric.name}」已完成三方确认并正式生效（${metric.version}）`)
+    toast.success(
+      `「${metric.name}」已完成三方确认并正式生效（${metric.version}）`
+    )
   }
 
   const handleConfirmReject = (metric: MetricSpecItem) => {
@@ -227,7 +257,9 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
       }
     })
     openMetricDrawer(metric.metricId, true)
-    toast.info(`已为「${metric.name}」创建 v2.5-draft 未发布草稿（不影响当前已生效值）`)
+    toast.info(
+      `已为「${metric.name}」创建 v2.5-draft 未发布草稿（不影响当前已生效值）`
+    )
   }
 
   const handlePublishDraftRevision = (metric: MetricSpecItem) => {
@@ -283,7 +315,7 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
         <div className='flex items-center gap-2'>
           <ShieldCheck className='h-4 w-4 text-primary' />
           <span className='font-semibold text-foreground'>
-            口径确认流转与改版沙箱（演示模拟）
+            口径确认流转与改版沙箱
           </span>
         </div>
         <div className='flex items-center gap-1.5 text-[11px]'>
@@ -523,6 +555,16 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
     </section>
   ) : null
 
+  const colSpanCount =
+    6 +
+    (visibleCols.metricId ? 1 : 0) +
+    (visibleCols.unit ? 1 : 0) +
+    (visibleCols.formula ? 1 : 0) +
+    (visibleCols.owner ? 1 : 0) +
+    (visibleCols.channels ? 1 : 0) +
+    (visibleCols.effectiveMonth ? 1 : 0) +
+    (visibleCols.lastVerifiedDate ? 1 : 0)
+
   return (
     <TooltipProvider delayDuration={180}>
       <div className='flex flex-col gap-4'>
@@ -593,7 +635,7 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
           </div>
 
           <div className='flex items-center gap-2'>
-            <span className='hidden text-xs text-muted-foreground xl:inline'>
+            <span className='hidden text-xs text-muted-foreground tabular-nums xl:inline'>
               共 {filteredMetrics.length} / {metrics.length} 条标准口径
             </span>
             <DropdownMenu>
@@ -609,13 +651,14 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end' className='w-44'>
                 <DropdownMenuLabel className='text-xs'>
-                  显示列配置
+                  辅助列配置
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(
                   [
                     ['metricId', '指标 ID'],
-                    ['domain', '业务域'],
+                    ['unit', '单位'],
+                    ['formula', '完整计算公式'],
                     ['owner', '责任人'],
                     ['channels', '适用模式'],
                     ['effectiveMonth', '生效账期'],
@@ -637,19 +680,28 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
           </div>
         </div>
 
-        {/* 原子单行指标口径表 */}
+        {/* 6 列精简主表（1440px 零横向溢出） */}
         <div className='overflow-x-auto rounded-md border bg-card'>
           <Table>
             <TableHeader>
               <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                <TableHead className='pl-4 text-xs'>指标名称</TableHead>
+                <TableHead className='min-w-[200px] pl-4 text-xs'>
+                  指标名称 / 编码
+                </TableHead>
                 {visibleCols.metricId && (
                   <TableHead className='text-xs'>指标 ID</TableHead>
                 )}
-                <TableHead className='text-xs'>单位</TableHead>
-                <TableHead className='text-xs'>当前口径摘要</TableHead>
-                {visibleCols.domain && (
-                  <TableHead className='text-xs'>业务域</TableHead>
+                <TableHead className='w-[116px] text-xs'>业务域</TableHead>
+                <TableHead className='w-[260px] text-xs'>
+                  当前口径摘要
+                </TableHead>
+                {visibleCols.unit && (
+                  <TableHead className='w-[76px] text-xs'>单位</TableHead>
+                )}
+                {visibleCols.formula && (
+                  <TableHead className='w-[260px] text-xs'>
+                    完整计算公式
+                  </TableHead>
                 )}
                 {visibleCols.owner && (
                   <TableHead className='text-xs'>责任人</TableHead>
@@ -657,15 +709,15 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
                 {visibleCols.channels && (
                   <TableHead className='text-xs'>适用模式</TableHead>
                 )}
-                <TableHead className='text-xs'>版本</TableHead>
-                <TableHead className='text-xs'>确认状态</TableHead>
+                <TableHead className='w-[72px] text-xs'>版本</TableHead>
+                <TableHead className='w-[96px] text-xs'>确认状态</TableHead>
                 {visibleCols.effectiveMonth && (
                   <TableHead className='text-xs'>生效账期</TableHead>
                 )}
                 {visibleCols.lastVerifiedDate && (
                   <TableHead className='text-xs'>最近验收</TableHead>
                 )}
-                <TableHead className='w-[56px] pr-4 text-right text-xs'>
+                <TableHead className='w-[64px] pr-4 text-right text-xs'>
                   操作
                 </TableHead>
               </TableRow>
@@ -675,7 +727,7 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
               {filteredMetrics.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={12}
+                    colSpan={colSpanCount}
                     className='h-24 text-center text-xs text-muted-foreground'
                   >
                     未找到匹配的指标口径记录，请调整搜索词或筛选条件。
@@ -692,24 +744,28 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
                       key={metric.metricId}
                       className={cn(
                         'cursor-pointer',
-                        isSelected ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-muted/40'
+                        isSelected
+                          ? 'bg-primary/5 hover:bg-primary/10'
+                          : 'hover:bg-muted/40'
                       )}
                       onClick={() => openMetricDrawer(metric.metricId, false)}
                     >
-                      <TableCell className='pl-4 text-xs font-semibold whitespace-nowrap'>
+                      <TableCell className='pl-4'>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className='inline-flex items-center gap-1.5'>
-                              <span>{metric.name}</span>
-                              {hasDraft && (
-                                <Badge
-                                  variant='outline'
-                                  className='h-4 border-blue-500/40 bg-blue-500/10 px-1 text-[10px] font-normal text-blue-700 dark:text-blue-300'
-                                >
-                                  含草稿
-                                </Badge>
-                              )}
-                            </span>
+                            <div className='min-w-0'>
+                              <div className='inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-foreground'>
+                                <span>{metric.name}</span>
+                                {hasDraft && (
+                                  <span className='rounded bg-blue-500/10 px-1 py-0.5 text-[10px] font-normal text-blue-700 dark:text-blue-400'>
+                                    含草稿
+                                  </span>
+                                )}
+                              </div>
+                              <div className='mt-0.5 font-mono text-[11px] text-muted-foreground'>
+                                {metric.code}
+                              </div>
+                            </div>
                           </TooltipTrigger>
                           <TooltipContent side='top' className='max-w-xs text-xs'>
                             <div className='font-mono text-[11px] opacity-80'>
@@ -730,11 +786,11 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
                         </TableCell>
                       )}
 
-                      <TableCell className='font-mono text-xs whitespace-nowrap text-muted-foreground'>
-                        {metric.unit}
+                      <TableCell className='text-xs whitespace-nowrap text-muted-foreground'>
+                        {metric.domain}
                       </TableCell>
 
-                      <TableCell className='max-w-[340px] text-xs text-muted-foreground'>
+                      <TableCell className='max-w-[260px] text-xs text-muted-foreground'>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span className='block truncate font-mono text-[11px] text-foreground/90'>
@@ -747,14 +803,27 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
                         </Tooltip>
                       </TableCell>
 
-                      {visibleCols.domain && (
-                        <TableCell className='text-xs whitespace-nowrap'>
-                          <Badge
-                            variant='secondary'
-                            className='h-5 px-1.5 text-[11px] font-normal'
-                          >
-                            {metric.domain}
-                          </Badge>
+                      {visibleCols.unit && (
+                        <TableCell className='font-mono text-xs whitespace-nowrap text-muted-foreground'>
+                          {metric.unit}
+                        </TableCell>
+                      )}
+
+                      {visibleCols.formula && (
+                        <TableCell className='max-w-[260px] text-xs text-muted-foreground'>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className='block truncate font-mono text-[11px]'>
+                                {metric.formula}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent
+                              side='top'
+                              className='max-w-md text-xs'
+                            >
+                              {metric.formula}
+                            </TooltipContent>
+                          </Tooltip>
                         </TableCell>
                       )}
 
@@ -770,25 +839,12 @@ export function MetricsTab({ initialMetricId }: MetricsTabProps) {
                         </TableCell>
                       )}
 
-                      <TableCell className='whitespace-nowrap'>
-                        <Badge
-                          variant='outline'
-                          className='h-5 px-1.5 font-mono text-[11px]'
-                        >
-                          {metric.version}
-                        </Badge>
+                      <TableCell className='font-mono text-xs whitespace-nowrap text-muted-foreground'>
+                        {metric.version}
                       </TableCell>
 
                       <TableCell className='whitespace-nowrap'>
-                        <Badge
-                          variant='outline'
-                          className={cn(
-                            'h-5 px-1.5 text-[11px] font-normal',
-                            getApprovalStatusBadgeClass(metric.approvalStatus)
-                          )}
-                        >
-                          {metric.approvalStatus}
-                        </Badge>
+                        <ApprovalStatusDot status={metric.approvalStatus} />
                       </TableCell>
 
                       {visibleCols.effectiveMonth && (

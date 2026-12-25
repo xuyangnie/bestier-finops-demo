@@ -1,15 +1,6 @@
 ﻿import { useState } from 'react'
-import {
-  AlertTriangle,
-  Box,
-  CheckCircle2,
-  Link2,
-  PackageCheck,
-  Search,
-} from 'lucide-react'
+import { Link2, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -28,6 +19,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -128,51 +120,37 @@ export function SkuBomTab({
   return (
     <div className='flex flex-col gap-4'>
       {pendingOrphan ? (
-        <Alert className='border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-200'>
-          <AlertTriangle className='h-4 w-4 text-amber-600 dark:text-amber-400' />
-          <div className='flex flex-wrap items-center justify-between gap-3'>
-            <div>
-              <AlertTitle className='flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300'>
-                <span>检测到 1 条待映射新品编码，质量校验已拦截</span>
-                <Badge
-                  variant='outline'
-                  className='border-amber-500/50 bg-amber-500/15 font-mono text-xs text-amber-800 dark:text-amber-300'
-                >
-                  {pendingOrphan.externalCode}
-                </Badge>
-              </AlertTitle>
-              <AlertDescription className='mt-1 text-xs text-amber-900/90 dark:text-amber-200/90'>
-                关联异常单据：
-                <span className='mx-1 font-mono font-semibold'>
-                  {pendingOrphan.relatedOrderNo}
-                </span>
-                （{pendingOrphan.platform} · {pendingOrphan.channelMode}，发现时间{' '}
-                <span className='tabular-nums'>{pendingOrphan.detectedAt}</span>
-                ）。补录内部标准 SKU 与海外仓拆箱 BOM 后即可自动触发重算。
-              </AlertDescription>
-            </div>
-            <Button
-              size='sm'
-              className='gap-1.5 bg-amber-600 text-white hover:bg-amber-700'
-              onClick={() => setBindDialogOpen(true)}
-            >
-              <Link2 className='h-4 w-4' />
-              快速绑定 SKU
-            </Button>
+        <div className='flex items-center justify-between gap-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3.5 py-2 text-xs'>
+          <div className='flex min-w-0 items-center gap-2'>
+            <StatusDot
+              tone='warning'
+              className='shrink-0'
+              label='待补录'
+            />
+            <span className='truncate text-foreground'>
+              存在 1 条待补录 SKU 映射异常单据（
+              <span className='font-mono font-medium'>
+                {pendingOrphan.relatedOrderNo}
+              </span>
+              ）
+            </span>
           </div>
-        </Alert>
+          <button
+            type='button'
+            onClick={() => setBindDialogOpen(true)}
+            className='shrink-0 cursor-pointer font-medium whitespace-nowrap text-amber-700 hover:underline dark:text-amber-400'
+          >
+            查看异常 →
+          </button>
+        </div>
       ) : (
-        <Alert className='border-emerald-500/40 bg-emerald-500/10 text-emerald-950 dark:text-emerald-200'>
-          <CheckCircle2 className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-          <AlertTitle className='font-semibold text-emerald-800 dark:text-emerald-300'>
-            当前账期所有外部平台 SKU 均已完成映射
-          </AlertTitle>
-          <AlertDescription className='text-xs text-emerald-900/90 dark:text-emerald-200/90'>
-            原待映射新品 <span className='font-mono font-medium'>B0D9NEW88X</span>
-            （关联订单 <span className='font-mono font-medium'>AMZ-202602-9102</span>
-            ）已补录完成并进入 DWD 核算重算队列。
-          </AlertDescription>
-        </Alert>
+        <div className='flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3.5 py-2 text-xs'>
+          <StatusDot
+            tone='success'
+            label='当前账期所有外部平台 SKU 均已完成映射，原异常单据 AMZ-202602-9102（B0D9NEW88X）已进入 DWD 核算重算队列'
+            className='min-w-0 truncate'
+          />
+        </div>
       )}
 
       <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -182,7 +160,7 @@ export function SkuBomTab({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder='搜索 ASIN / 标准 SKU / 子箱编码...'
-            className='pl-8'
+            className='h-9 pl-8 text-sm'
           />
         </div>
         <div className='flex items-center gap-3'>
@@ -190,7 +168,7 @@ export function SkuBomTab({
             共 {filteredMappings.length} 条映射
           </span>
           <Select value={platformFilter} onValueChange={setPlatformFilter}>
-            <SelectTrigger className='w-36'>
+            <SelectTrigger className='h-9 w-36 text-xs'>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -206,100 +184,85 @@ export function SkuBomTab({
 
       <div className='rounded-lg border bg-card'>
         <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>外部平台与编码</TableHead>
-                  <TableHead>内部标准 SKU 与商品</TableHead>
-                  <TableHead>海外仓拆箱 BOM（子箱编码）</TableHead>
-                  <TableHead className='text-right'>单件体积 (CBM)</TableHead>
-                  <TableHead>状态</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredMappings.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <div className='flex flex-col gap-1'>
-                        <div className='flex items-center gap-1.5'>
-                          <span className='text-xs font-medium text-muted-foreground'>
-                            {item.platform}
-                          </span>
-                          <Badge variant='outline' className='text-[10px]'>
-                            {item.channelMode}
-                          </Badge>
-                        </div>
-                        <span className='font-mono text-xs font-medium'>
-                          {item.externalCode}
-                        </span>
-                        <span className='text-[11px] text-muted-foreground'>
-                          {item.externalCodeType}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex flex-col gap-0.5'>
-                        <span className='font-mono text-sm font-semibold'>
-                          {item.internalSku}
-                        </span>
-                        <span className='text-xs text-muted-foreground'>
-                          {item.productName}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex flex-col gap-1.5'>
-                        <div className='flex items-center gap-1.5 text-xs'>
-                          <Box className='h-3.5 w-3.5 text-muted-foreground' />
-                          <span className='font-medium tabular-nums'>
-                            {item.boxCount > 1 ? `拆 ${item.boxCount} 箱` : '单箱直发'}
-                          </span>
-                        </div>
-                        <div className='flex flex-wrap gap-1'>
-                          {item.wmsBoxCodes.map((box) => (
-                            <Badge
-                              key={box}
-                              variant='secondary'
-                              className='font-mono text-[11px] font-normal'
-                            >
-                              {box}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className='text-right font-mono text-sm font-medium tabular-nums'>
-                      {item.volumeCbm.toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      {item.status === 'newly_bound' ? (
-                        <Badge className='gap-1 bg-emerald-600 text-white hover:bg-emerald-600'>
-                          <PackageCheck className='h-3 w-3' />
-                          刚补录生效
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant='outline'
-                          className='border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        >
-                          已生效
-                        </Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
+          <TableHeader>
+            <TableRow>
+              <TableHead>内部标准 SKU</TableHead>
+              <TableHead>外部平台</TableHead>
+              <TableHead>外部编码</TableHead>
+              <TableHead>拆箱方式</TableHead>
+              <TableHead>海外仓子箱编码</TableHead>
+              <TableHead className='text-right'>单件体积 (CBM)</TableHead>
+              <TableHead>状态</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredMappings.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell>
+                  <div className='flex flex-col gap-0.5'>
+                    <span className='font-mono text-sm font-semibold'>
+                      {item.internalSku}
+                    </span>
+                    <span className='max-w-[180px] truncate text-xs text-muted-foreground'>
+                      {item.productName}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className='whitespace-nowrap'>
+                  <div className='flex items-center gap-1.5 text-xs'>
+                    <span className='text-foreground'>{item.platform}</span>
+                    <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground'>
+                      {item.channelMode}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <div className='flex flex-col gap-0.5'>
+                    <span className='font-mono text-xs font-medium text-foreground'>
+                      {item.externalCode}
+                    </span>
+                    <span className='text-[11px] text-muted-foreground'>
+                      {item.externalCodeType}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className='text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
+                  {item.boxCount > 1 ? `拆 ${item.boxCount} 箱` : '单箱直发'}
+                </TableCell>
+                <TableCell>
+                  <div className='flex flex-wrap gap-1'>
+                    {item.wmsBoxCodes.map((box) => (
+                      <span
+                        key={box}
+                        className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground'
+                      >
+                        {box}
+                      </span>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className='text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap'>
+                  {item.volumeCbm.toFixed(2)}
+                </TableCell>
+                <TableCell className='whitespace-nowrap'>
+                  {item.status === 'newly_bound' ? (
+                    <StatusDot tone='info' label='刚补录生效' />
+                  ) : (
+                    <span className='text-xs text-muted-foreground'>已生效</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
         </Table>
       </div>
 
       <Sheet open={bindDialogOpen} onOpenChange={setBindDialogOpen}>
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Link2 className='h-4 w-4 text-primary' />
-              快速绑定待映射新品 SKU
+              待补录 SKU 映射异常详情与快速绑定
             </SheetTitle>
             <SheetDescription>
               将外部编码{' '}
@@ -310,12 +273,41 @@ export function SkuBomTab({
               <span className='font-mono font-semibold text-foreground'>
                 {pendingOrphan?.relatedOrderNo}
               </span>
-              ）映射至内部标准 SKU 与海外仓拆箱 BOM。
+              ）映射至内部标准 SKU 与海外仓拆箱 BOM，补录后自动触发 DWD 核算重算。
             </SheetDescription>
           </SheetHeader>
 
           <div className='flex-1 overflow-y-auto px-6 py-5'>
-            <div className='flex flex-col gap-4'>
+            <div className='flex flex-col gap-5'>
+              {pendingOrphan && (
+                <div className='grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-4 text-xs sm:grid-cols-4'>
+                  <div>
+                    <div className='text-muted-foreground'>关联异常单据</div>
+                    <div className='mt-1 font-mono font-medium text-foreground'>
+                      {pendingOrphan.relatedOrderNo}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>外部新品编码</div>
+                    <div className='mt-1 font-mono font-medium text-foreground'>
+                      {pendingOrphan.externalCode}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>渠道与模式</div>
+                    <div className='mt-1 font-medium text-foreground'>
+                      {pendingOrphan.platform} · {pendingOrphan.channelMode}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>拦截发现时间</div>
+                    <div className='mt-1 font-mono text-foreground tabular-nums'>
+                      {pendingOrphan.detectedAt}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className='space-y-2'>
                 <Label htmlFor='bind-internal-sku'>目标内部标准 SKU</Label>
                 <Select

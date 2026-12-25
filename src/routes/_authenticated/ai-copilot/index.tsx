@@ -29,7 +29,7 @@ function AiCopilotRoutePage() {
             <BusinessFlowMoreButton
               flowId='ai-copilot'
               currentNodeId='ai-select'
-              className='h-9 w-9'
+              className='h-8 w-8'
             />,
             headerActionsEl
           )

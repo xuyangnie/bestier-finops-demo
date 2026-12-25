@@ -1,7 +1,7 @@
 ﻿import { useState } from 'react'
 import {
   ArrowLeftRight,
-  Clock,
+  Columns3,
   KeyRound,
   MoreHorizontal,
   Plus,
@@ -10,8 +10,8 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +20,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   Select,
   SelectContent,
@@ -36,6 +41,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import {
   Table,
@@ -45,6 +51,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import type { ReconRuleItem, ReconScenarioCategory } from '../data'
 
@@ -78,6 +85,12 @@ const AUTO_POLICY_PRESETS = [
   '差额分摊至 SKU',
 ]
 
+interface ExtraReconColumns {
+  matchKeys: boolean
+  tolerance: boolean
+  updatedAt: boolean
+}
+
 export function ReconRulesTab({
   rules,
   onToggleRule,
@@ -87,9 +100,15 @@ export function ReconRulesTab({
   const [categoryFilter, setCategoryFilter] = useState<
     '全部' | ReconScenarioCategory
   >('全部')
+  const [extraColumns, setExtraColumns] = useState<ExtraReconColumns>({
+    matchKeys: false,
+    tolerance: false,
+    updatedAt: false,
+  })
 
   // Sheet state
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<'matching' | 'policy'>('matching')
   const [editingRule, setEditingRule] = useState<ReconRuleItem | null>(null)
 
   const [formName, setFormName] = useState('')
@@ -111,6 +130,7 @@ export function ReconRulesTab({
     const matchesSearch =
       !q ||
       rule.name.toLowerCase().includes(q) ||
+      rule.id.toLowerCase().includes(q) ||
       rule.leftSource.toLowerCase().includes(q) ||
       rule.rightSource.toLowerCase().includes(q) ||
       rule.matchKeys.toLowerCase().includes(q) ||
@@ -120,8 +140,11 @@ export function ReconRulesTab({
     return matchesSearch && matchesCategory
   })
 
+  const extraCount = Object.values(extraColumns).filter(Boolean).length
+
   const handleOpenEdit = (rule: ReconRuleItem) => {
     setEditingRule(rule)
+    setDrawerTab('matching')
     setFormName(rule.name)
     setFormScenarioTag(rule.scenarioTag)
     setFormCategory(rule.category)
@@ -139,6 +162,7 @@ export function ReconRulesTab({
 
   const handleOpenCreate = () => {
     setEditingRule(null)
+    setDrawerTab('matching')
     setFormName('')
     setFormScenarioTag('3P')
     setFormCategory('销售与退款')
@@ -157,10 +181,12 @@ export function ReconRulesTab({
   const handleSave = () => {
     if (!formName.trim() || !formLeftSource.trim() || !formRightSource.trim()) {
       toast.error('请填写规则名称及对账双方数据源')
+      setDrawerTab('matching')
       return
     }
     if (!formMatchKeys.trim()) {
       toast.error('请填写匹配主键')
+      setDrawerTab('matching')
       return
     }
 
@@ -198,6 +224,8 @@ export function ReconRulesTab({
     setSheetOpen(false)
   }
 
+  const totalColSpan = 6 + extraCount
+
   return (
     <div className='flex flex-col gap-4'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -208,7 +236,7 @@ export function ReconRulesTab({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder='搜索规则、数据源、匹配主键...'
-              className='pl-8'
+              className='h-8 pl-8 text-xs'
             />
           </div>
           <div className='flex flex-wrap items-center gap-1'>
@@ -226,165 +254,234 @@ export function ReconRulesTab({
           </div>
         </div>
 
-        <Button
-          size='sm'
-          className='h-8 gap-1.5 text-xs'
-          onClick={handleOpenCreate}
-        >
-          <Plus className='h-3.5 w-3.5' />
-          新建规则
-        </Button>
+        <div className='flex items-center gap-2'>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1.5 text-xs'
+              >
+                <Columns3 className='h-3.5 w-3.5' />
+                列设置
+                {extraCount > 0 && (
+                  <span className='rounded bg-muted px-1 text-[10px] tabular-nums'>
+                    +{extraCount}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align='end' className='w-56 p-3'>
+              <div className='mb-2 text-xs font-medium text-foreground'>
+                展开辅助列
+              </div>
+              <div className='space-y-2'>
+                <label className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground hover:text-foreground'>
+                  <Checkbox
+                    checked={extraColumns.matchKeys}
+                    onCheckedChange={() =>
+                      setExtraColumns((prev) => ({
+                        ...prev,
+                        matchKeys: !prev.matchKeys,
+                      }))
+                    }
+                  />
+                  <span>匹配主键</span>
+                </label>
+                <label className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground hover:text-foreground'>
+                  <Checkbox
+                    checked={extraColumns.tolerance}
+                    onCheckedChange={() =>
+                      setExtraColumns((prev) => ({
+                        ...prev,
+                        tolerance: !prev.tolerance,
+                      }))
+                    }
+                  />
+                  <span>容差阈值</span>
+                </label>
+                <label className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground hover:text-foreground'>
+                  <Checkbox
+                    checked={extraColumns.updatedAt}
+                    onCheckedChange={() =>
+                      setExtraColumns((prev) => ({
+                        ...prev,
+                        updatedAt: !prev.updatedAt,
+                      }))
+                    }
+                  />
+                  <span>更新时间</span>
+                </label>
+              </div>
+              <p className='mt-2.5 border-t pt-2 text-[11px] text-muted-foreground'>
+                点击任意规则行可在抽屉中查看并编辑完整主键与容差参数。
+              </p>
+            </PopoverContent>
+          </Popover>
+
+          <Button
+            size='sm'
+            className='h-8 gap-1.5 text-xs'
+            onClick={handleOpenCreate}
+          >
+            <Plus className='h-3.5 w-3.5' />
+            新建规则
+          </Button>
+        </div>
       </div>
 
+      {/* Main Table: Strictly 6 default columns, 0 horizontal overflow at 1440px */}
       <div className='rounded-lg border bg-card'>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className='w-[220px]'>对账场景与规则</TableHead>
-              <TableHead className='w-[270px]'>对账双方数据源</TableHead>
-              <TableHead>匹配主键</TableHead>
-              <TableHead>容差阈值</TableHead>
-              <TableHead>跨日窗口</TableHead>
-              <TableHead>自动处理策略</TableHead>
-              <TableHead className='text-center'>启用</TableHead>
-              <TableHead className='text-right'>操作</TableHead>
+              <TableHead className='w-[250px]'>规则名称 / 编号</TableHead>
+              <TableHead className='w-[270px]'>对账双端来源</TableHead>
+              {extraColumns.matchKeys && <TableHead>匹配主键</TableHead>}
+              {extraColumns.tolerance && <TableHead>容差阈值</TableHead>}
+              <TableHead className='w-[115px] whitespace-nowrap'>
+                跨日窗口
+              </TableHead>
+              <TableHead className='w-[190px]'>自动处理策略</TableHead>
+              {extraColumns.updatedAt && (
+                <TableHead className='whitespace-nowrap'>更新时间</TableHead>
+              )}
+              <TableHead className='w-[68px] text-center'>启用</TableHead>
+              <TableHead className='w-[56px] text-right'>操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredRules.map((rule) => (
-              <TableRow
-                key={rule.id}
-                className='cursor-pointer'
-                onClick={() => handleOpenEdit(rule)}
-              >
-                <TableCell>
-                  <div className='flex flex-col gap-1'>
-                    <div className='flex flex-wrap items-center gap-1.5'>
-                      <span className='font-medium'>{rule.name}</span>
-                      <Badge variant='secondary' className='text-[11px]'>
-                        {rule.scenarioTag}
-                      </Badge>
-                    </div>
-                    <span className='text-xs text-muted-foreground'>
-                      {rule.category} · 更新于 {rule.updatedAt}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className='flex flex-col gap-1 text-xs'>
-                    <div className='flex items-center gap-1.5'>
-                      <Badge
-                        variant='outline'
-                        className='h-4 px-1 text-[10px] font-normal text-muted-foreground'
+            {filteredRules.map((rule) => {
+              const sourcePair = `${rule.leftSource} ↔ ${rule.rightSource}`
+              return (
+                <TableRow
+                  key={rule.id}
+                  className='cursor-pointer'
+                  onClick={() => handleOpenEdit(rule)}
+                >
+                  <TableCell>
+                    <div className='flex max-w-[240px] flex-col gap-0.5'>
+                      <div className='flex items-center gap-1.5'>
+                        <span
+                          className='truncate font-medium'
+                          title={rule.name}
+                        >
+                          {rule.name}
+                        </span>
+                        <span className='shrink-0 rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground'>
+                          {rule.scenarioTag}
+                        </span>
+                      </div>
+                      <span
+                        className='truncate text-xs text-muted-foreground'
+                        title={`${rule.category} · ${rule.id}`}
                       >
-                        左
-                      </Badge>
-                      <span className='font-medium text-foreground'>
-                        {rule.leftSource}
+                        {rule.category} ·{' '}
+                        <span className='font-mono'>{rule.id}</span>
                       </span>
                     </div>
-                    <div className='flex items-center gap-1.5'>
-                      <Badge
-                        variant='outline'
-                        className='h-4 px-1 text-[10px] font-normal text-muted-foreground'
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      className='max-w-[260px] truncate text-xs text-foreground'
+                      title={sourcePair}
+                    >
+                      {sourcePair}
+                    </div>
+                  </TableCell>
+                  {extraColumns.matchKeys && (
+                    <TableCell>
+                      <code
+                        className='block max-w-[220px] truncate rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground'
+                        title={rule.matchKeys}
                       >
-                        右
-                      </Badge>
-                      <span className='text-muted-foreground'>
-                        {rule.rightSource}
-                      </span>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className='flex items-center gap-1.5 font-mono text-xs'>
-                    <KeyRound className='h-3.5 w-3.5 shrink-0 text-muted-foreground' />
-                    <code className='rounded bg-muted px-1.5 py-0.5 text-[11px]'>
-                      {rule.matchKeys}
-                    </code>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className='flex flex-col gap-0.5'>
-                    <span className='font-mono text-xs font-medium tabular-nums'>
-                      {rule.toleranceAmount}
-                    </span>
-                    {rule.toleranceNote && (
-                      <span className='text-[11px] text-muted-foreground'>
-                        {rule.toleranceNote}
-                      </span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge
-                    variant='outline'
-                    className='border-sky-500/30 bg-sky-500/5 font-normal text-sky-700 tabular-nums dark:text-sky-300'
-                  >
-                    <Clock className='mr-1 h-3 w-3' />
+                        {rule.matchKeys}
+                      </code>
+                    </TableCell>
+                  )}
+                  {extraColumns.tolerance && (
+                    <TableCell>
+                      <div className='flex flex-col gap-0.5'>
+                        <span className='font-mono text-xs font-medium tabular-nums'>
+                          {rule.toleranceAmount}
+                        </span>
+                        {rule.toleranceNote && (
+                          <span className='text-[11px] text-muted-foreground'>
+                            {rule.toleranceNote}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+                  <TableCell className='text-xs text-foreground tabular-nums whitespace-nowrap'>
                     {rule.crossDayWindowLabel}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className='flex max-w-[230px] flex-col gap-0.5'>
-                    <div className='flex items-center gap-1 text-xs font-medium'>
-                      <ShieldCheck className='h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                      <span>{rule.autoPolicy}</span>
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      className='max-w-[180px] truncate text-xs text-foreground'
+                      title={
+                        rule.autoPolicyDetail
+                          ? `${rule.autoPolicy}：${rule.autoPolicyDetail}`
+                          : rule.autoPolicy
+                      }
+                    >
+                      {rule.autoPolicy}
                     </div>
-                    {rule.autoPolicyDetail && (
-                      <span className='line-clamp-2 text-[11px] text-muted-foreground'>
-                        {rule.autoPolicyDetail}
-                      </span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell
-                  className='text-center'
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Switch
-                    checked={rule.enabled}
-                    onCheckedChange={(checked) => {
-                      onToggleRule(rule.id, checked)
-                      toast.success(
-                        `已${checked ? '启用' : '停用'}对账规则「${rule.name}」`
-                      )
-                    }}
-                    aria-label={`切换 ${rule.name} 启用状态`}
-                  />
-                </TableCell>
-                <TableCell
-                  className='text-right'
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type='button'
-                        variant='ghost'
-                        size='icon'
-                        className='h-8 w-8'
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label='操作'
-                      >
-                        <MoreHorizontal className='h-4 w-4' />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align='end' className='w-44'>
-                      <DropdownMenuItem onClick={() => handleOpenEdit(rule)}>
-                        <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
-                        编辑对账规则
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
+                  </TableCell>
+                  {extraColumns.updatedAt && (
+                    <TableCell className='text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
+                      {rule.updatedAt}
+                    </TableCell>
+                  )}
+                  <TableCell
+                    className='text-center'
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Switch
+                      checked={rule.enabled}
+                      onCheckedChange={(checked) => {
+                        onToggleRule(rule.id, checked)
+                        toast.success(
+                          `已${checked ? '启用' : '停用'}对账规则「${rule.name}」`
+                        )
+                      }}
+                      aria-label={`切换 ${rule.name} 启用状态`}
+                    />
+                  </TableCell>
+                  <TableCell
+                    className='text-right'
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon'
+                          className='h-8 w-8'
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label='操作'
+                        >
+                          <MoreHorizontal className='h-4 w-4' />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end' className='w-44'>
+                        <DropdownMenuItem onClick={() => handleOpenEdit(rule)}>
+                          <Settings2 className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                          查看 / 编辑规则
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
 
             {filteredRules.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={8}
+                  colSpan={totalColSpan}
                   className='py-10 text-center text-sm text-muted-foreground'
                 >
                   未找到符合条件的对账规则
@@ -395,182 +492,241 @@ export function ReconRulesTab({
         </Table>
       </div>
 
+      {/* L2 75vw Rule Detail / Edit Sheet with L3 Tabs */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
-          <SheetHeader className='border-b px-6 py-4 pe-12'>
-            <SheetTitle className='flex items-center gap-2'>
+        <SheetContent side='right' size='l2'>
+          <SheetHeader className='border-b bg-background px-6 py-4 pe-12'>
+            <SheetTitle className='flex flex-wrap items-center gap-2.5'>
               <ArrowLeftRight className='h-4 w-4 text-primary' />
-              {editingRule ? '编辑对账规则' : '新建对账规则'}
+              <span>{editingRule ? editingRule.name : '新建对账规则'}</span>
+              {editingRule && (
+                <StatusDot
+                  tone={editingRule.enabled ? 'success' : 'neutral'}
+                  label={editingRule.enabled ? '已启用' : '已停用'}
+                />
+              )}
             </SheetTitle>
-            <SheetDescription>
+            <SheetDescription className='text-xs'>
               {editingRule
-                ? `配置「${editingRule.name}」的双向数据源匹配主键、容差阈值、跨日挂账窗口与自动核销策略`
+                ? `编号 ${editingRule.id} · ${editingRule.category} · 更新于 ${editingRule.updatedAt}`
                 : '定义新的跨系统自动对账规则，保存后立即在当前工作空间生效'}
             </SheetDescription>
           </SheetHeader>
 
-          <div className='flex-1 overflow-y-auto px-6 py-5'>
-            <div className='flex flex-col gap-4'>
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
-              <div className='space-y-2 sm:col-span-2'>
-                <Label htmlFor='recon-name'>规则名称</Label>
-                <Input
-                  id='recon-name'
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder='例如：平台结算与资金对账 (3P/DTC)'
-                />
-              </div>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-category'>业务场景分类</Label>
-                <Select
-                  value={formCategory}
-                  onValueChange={(v) =>
-                    setFormCategory(v as ReconScenarioCategory)
-                  }
-                >
-                  <SelectTrigger id='recon-category'>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATEGORY_OPTIONS.map((opt) => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <Tabs
+            value={drawerTab}
+            onValueChange={(v) => setDrawerTab(v as 'matching' | 'policy')}
+            className='flex min-h-0 flex-1 flex-col'
+          >
+            <div className='border-b bg-muted/20 px-6 py-2'>
+              <TabsList className='grid w-full max-w-md grid-cols-2'>
+                <TabsTrigger value='matching' className='gap-1.5 text-xs'>
+                  <KeyRound className='h-3.5 w-3.5' />
+                  匹配主键与容差
+                </TabsTrigger>
+                <TabsTrigger value='policy' className='gap-1.5 text-xs'>
+                  <ShieldCheck className='h-3.5 w-3.5' />
+                  自动处置策略
+                </TabsTrigger>
+              </TabsList>
             </div>
 
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-left'>左侧基准数据源</Label>
-                <Input
-                  id='recon-left'
-                  value={formLeftSource}
-                  onChange={(e) => setFormLeftSource(e.target.value)}
-                  placeholder='例如：中台订单/退款表'
-                />
-              </div>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-right'>右侧对账数据源</Label>
-                <Input
-                  id='recon-right'
-                  value={formRightSource}
-                  onChange={(e) => setFormRightSource(e.target.value)}
-                  placeholder='例如：Amazon/Walmart 交易账单'
-                />
-              </div>
-            </div>
+            <div className='flex-1 overflow-y-auto px-6 py-5'>
+              {/* L3 Tab 1: 匹配主键与容差 */}
+              <TabsContent value='matching' className='m-0 space-y-5'>
+                <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
+                  <div className='space-y-2 sm:col-span-2'>
+                    <Label htmlFor='recon-name'>规则名称</Label>
+                    <Input
+                      id='recon-name'
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder='例如：平台结算与资金对账 (3P/DTC)'
+                    />
+                  </div>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-category'>业务场景分类</Label>
+                    <Select
+                      value={formCategory}
+                      onValueChange={(v) =>
+                        setFormCategory(v as ReconScenarioCategory)
+                      }
+                    >
+                      <SelectTrigger id='recon-category'>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CATEGORY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {opt}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
 
-            <Separator />
+                <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-left'>左侧基准数据源</Label>
+                    <Input
+                      id='recon-left'
+                      value={formLeftSource}
+                      onChange={(e) => setFormLeftSource(e.target.value)}
+                      placeholder='例如：中台订单/退款表'
+                    />
+                  </div>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-right'>右侧对账数据源</Label>
+                    <Input
+                      id='recon-right'
+                      value={formRightSource}
+                      onChange={(e) => setFormRightSource(e.target.value)}
+                      placeholder='例如：Amazon/Walmart 交易账单'
+                    />
+                  </div>
+                </div>
 
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
-              <div className='space-y-2 sm:col-span-2'>
-                <Label htmlFor='recon-keys'>匹配主键组合</Label>
-                <Input
-                  id='recon-keys'
-                  value={formMatchKeys}
-                  onChange={(e) => setFormMatchKeys(e.target.value)}
-                  placeholder='例如：order_id + sku + event_type'
-                  className='font-mono text-xs'
-                />
-              </div>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-tag'>模式标签</Label>
-                <Input
-                  id='recon-tag'
-                  value={formScenarioTag}
-                  onChange={(e) => setFormScenarioTag(e.target.value)}
-                  placeholder='如 3P / DSV / DI'
-                />
-              </div>
-            </div>
+                <Separator />
 
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-tolerance'>容差阈值</Label>
-                <Input
-                  id='recon-tolerance'
-                  value={formToleranceAmount}
-                  onChange={(e) => setFormToleranceAmount(e.target.value)}
-                  placeholder='例如：±$0.50 或 $0.00'
-                  className='font-mono tabular-nums'
-                />
-              </div>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-tolerance-note'>容差说明</Label>
-                <Input
-                  id='recon-tolerance-note'
-                  value={formToleranceNote}
-                  onChange={(e) => setFormToleranceNote(e.target.value)}
-                  placeholder='例如：汇率尾差 / 严格核对'
-                />
-              </div>
-            </div>
+                <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
+                  <div className='space-y-2 sm:col-span-2'>
+                    <Label htmlFor='recon-keys'>匹配主键组合</Label>
+                    <Input
+                      id='recon-keys'
+                      value={formMatchKeys}
+                      onChange={(e) => setFormMatchKeys(e.target.value)}
+                      placeholder='例如：order_id + sku + event_type'
+                      className='font-mono text-xs'
+                    />
+                  </div>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-tag'>模式标签</Label>
+                    <Input
+                      id='recon-tag'
+                      value={formScenarioTag}
+                      onChange={(e) => setFormScenarioTag(e.target.value)}
+                      placeholder='如 3P / DSV / DI'
+                    />
+                  </div>
+                </div>
 
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-window-days'>跨日挂账窗口（天）</Label>
-                <Input
-                  id='recon-window-days'
-                  type='number'
-                  min={1}
-                  max={180}
-                  value={formWindowDays}
-                  onChange={(e) => {
-                    const val = e.target.value
-                    setFormWindowDays(val)
-                    if (val) setFormWindowLabel(`${val} 天`)
-                  }}
-                  className='tabular-nums'
-                />
-              </div>
-              <div className='space-y-2'>
-                <Label htmlFor='recon-window-label'>窗口展示口径</Label>
-                <Input
-                  id='recon-window-label'
-                  value={formWindowLabel}
-                  onChange={(e) => setFormWindowLabel(e.target.value)}
-                  placeholder='例如：60 天 (Net 60)'
-                />
-              </div>
-            </div>
+                <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-tolerance'>容差阈值</Label>
+                    <Input
+                      id='recon-tolerance'
+                      value={formToleranceAmount}
+                      onChange={(e) => setFormToleranceAmount(e.target.value)}
+                      placeholder='例如：±$0.50 或 $0.00'
+                      className='font-mono tabular-nums'
+                    />
+                  </div>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-tolerance-note'>容差说明</Label>
+                    <Input
+                      id='recon-tolerance-note'
+                      value={formToleranceNote}
+                      onChange={(e) => setFormToleranceNote(e.target.value)}
+                      placeholder='例如：汇率尾差 / 严格核对'
+                    />
+                  </div>
+                </div>
 
-            <Separator />
+                <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-window-days'>
+                      跨日挂账窗口（天）
+                    </Label>
+                    <Input
+                      id='recon-window-days'
+                      type='number'
+                      min={1}
+                      max={180}
+                      value={formWindowDays}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setFormWindowDays(val)
+                        if (val) setFormWindowLabel(`${val} 天`)
+                      }}
+                      className='tabular-nums'
+                    />
+                  </div>
+                  <div className='space-y-2'>
+                    <Label htmlFor='recon-window-label'>窗口展示口径</Label>
+                    <Input
+                      id='recon-window-label'
+                      value={formWindowLabel}
+                      onChange={(e) => setFormWindowLabel(e.target.value)}
+                      placeholder='例如：60 天 (Net 60)'
+                    />
+                  </div>
+                </div>
+              </TabsContent>
 
-            <div className='space-y-2'>
-              <Label htmlFor='recon-policy'>自动核销 / 异常处理策略</Label>
-              <Select value={formAutoPolicy} onValueChange={setFormAutoPolicy}>
-                <SelectTrigger id='recon-policy'>
-                  <SelectValue placeholder='选择自动处理策略' />
-                </SelectTrigger>
-                <SelectContent>
-                  {AUTO_POLICY_PRESETS.map((policy) => (
-                    <SelectItem key={policy} value={policy}>
-                      {policy}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              {/* L3 Tab 2: 自动处置策略 */}
+              <TabsContent value='policy' className='m-0 space-y-5'>
+                <div className='rounded-lg border bg-muted/20 p-4 text-xs'>
+                  <div className='font-medium text-foreground'>
+                    当前规则匹配摘要
+                  </div>
+                  <div className='mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3'>
+                    <div>
+                      <span className='text-muted-foreground'>双端来源：</span>
+                      <span className='font-medium'>
+                        {formLeftSource || '未填写'} ↔{' '}
+                        {formRightSource || '未填写'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className='text-muted-foreground'>容差阈值：</span>
+                      <span className='font-mono font-medium tabular-nums'>
+                        {formToleranceAmount || '$0.00'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className='text-muted-foreground'>跨日窗口：</span>
+                      <span className='font-medium tabular-nums'>
+                        {formWindowLabel || `${formWindowDays} 天`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
 
-            <div className='space-y-2'>
-              <Label htmlFor='recon-policy-detail'>策略说明与关联单据示例</Label>
-              <Textarea
-                id='recon-policy-detail'
-                rows={3}
-                value={formAutoPolicyDetail}
-                onChange={(e) => setFormAutoPolicyDetail(e.target.value)}
-                placeholder='描述差额去向、异常工单流转规则或典型对账单号示例...'
-              />
+                <div className='space-y-2'>
+                  <Label htmlFor='recon-policy'>自动核销 / 异常处理策略</Label>
+                  <Select
+                    value={formAutoPolicy}
+                    onValueChange={setFormAutoPolicy}
+                  >
+                    <SelectTrigger id='recon-policy'>
+                      <SelectValue placeholder='选择自动处理策略' />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AUTO_POLICY_PRESETS.map((policy) => (
+                        <SelectItem key={policy} value={policy}>
+                          {policy}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className='space-y-2'>
+                  <Label htmlFor='recon-policy-detail'>
+                    策略说明与关联单据示例
+                  </Label>
+                  <Textarea
+                    id='recon-policy-detail'
+                    rows={5}
+                    value={formAutoPolicyDetail}
+                    onChange={(e) => setFormAutoPolicyDetail(e.target.value)}
+                    placeholder='描述差额去向、异常工单流转规则或典型对账单号示例...'
+                  />
+                </div>
+              </TabsContent>
             </div>
-            </div>
-          </div>
+          </Tabs>
 
           <SheetFooter className='border-t px-6 py-4'>
             <div className='flex w-full items-center justify-end gap-2'>

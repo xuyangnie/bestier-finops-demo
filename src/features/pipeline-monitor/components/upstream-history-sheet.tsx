@@ -1,20 +1,14 @@
 ﻿import {
   AlertTriangle,
   CalendarDays,
-  CheckCircle2,
-  Clock,
   History,
   Sparkles,
-  XCircle,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -26,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Tooltip,
   TooltipContent,
@@ -58,45 +53,36 @@ export function UpstreamHistorySheet({
   const getCellTone = (status: DailyRunStatus) => {
     switch (status) {
       case 'Success':
-        return 'bg-emerald-500/85 hover:bg-emerald-500 border-emerald-600/20'
+        return 'bg-emerald-500/80 hover:bg-emerald-500 border-emerald-600/20'
       case 'Delayed':
-        return 'bg-amber-500/85 hover:bg-amber-500 border-amber-600/20'
+        return 'bg-amber-500/80 hover:bg-amber-500 border-amber-600/20'
       case 'Failed':
         return 'bg-rose-500/90 hover:bg-rose-500 border-rose-600/20'
     }
   }
 
-  const renderRunBadge = (status: DailyRunStatus) => {
+  const renderRunStatus = (status: DailyRunStatus) => {
     switch (status) {
       case 'Success':
         return (
-          <Badge
-            variant='outline'
-            className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-          >
-            <CheckCircle2 className='h-3 w-3' />
+          <span className='inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground'>
+            <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500' />
             正常入库
-          </Badge>
+          </span>
         )
       case 'Delayed':
         return (
-          <Badge
-            variant='outline'
-            className='gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-          >
-            <Clock className='h-3 w-3' />
+          <span className='inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-amber-700 dark:text-amber-400'>
+            <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500' />
             延迟到达
-          </Badge>
+          </span>
         )
       case 'Failed':
         return (
-          <Badge
-            variant='outline'
-            className='gap-1 border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400'
-          >
-            <XCircle className='h-3 w-3' />
+          <span className='inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-rose-600 dark:text-rose-400'>
+            <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500' />
             拉取失败
-          </Badge>
+          </span>
         )
     }
   }
@@ -108,200 +94,269 @@ export function UpstreamHistorySheet({
         className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
       >
         <SheetHeader className='border-b px-6 py-4 pe-12'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Badge variant='secondary'>{job.domain}</Badge>
-            <Badge variant='outline'>{job.sourceSystem}</Badge>
-            {job.status === 'Failed' ? (
-              <Badge
-                variant='outline'
-                className='gap-1 border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400'
-              >
-                <XCircle className='h-3 w-3' />
-                FAILED
-              </Badge>
-            ) : (
-              <Badge
-                variant='outline'
-                className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-              >
-                <CheckCircle2 className='h-3 w-3' />
-                SUCCESS
-              </Badge>
-            )}
-          </div>
-          <SheetTitle className='mt-1 font-mono text-base'>
-            {job.name}
-          </SheetTitle>
-          <SheetDescription className='text-xs'>
-            {job.label} · 调度周期：{job.schedule} · 最近执行：{job.lastRunAt}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className='flex-1 overflow-y-auto px-6 py-5'>
-          <div className='space-y-6'>
-            {job.errorBrief && (
-              <div className='flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3.5 text-xs text-rose-700 dark:text-rose-400'>
-                <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0' />
-                <div className='space-y-1'>
-                  <div className='font-semibold'>最新异常摘要</div>
-                  <div className='font-mono break-all'>{job.errorBrief}</div>
-                </div>
-              </div>
-            )}
-
-            {/* 1. 近 14 天每日拉取状态条 */}
-            <section className='space-y-3'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <h3 className='flex items-center gap-1.5 text-sm font-semibold'>
-                  <CalendarDays className='h-4 w-4 text-primary' />
-                  近 14 天每日拉取状态条
-                </h3>
-                <div className='flex items-center gap-3 text-[11px] text-muted-foreground'>
-                  <span className='inline-flex items-center gap-1'>
-                    <span className='h-2.5 w-2.5 rounded-xs bg-emerald-500' />
-                    正常
-                  </span>
-                  <span className='inline-flex items-center gap-1'>
-                    <span className='h-2.5 w-2.5 rounded-xs bg-amber-500' />
-                    延迟
-                  </span>
-                  <span className='inline-flex items-center gap-1'>
-                    <span className='h-2.5 w-2.5 rounded-xs bg-rose-500' />
-                    失败
-                  </span>
-                </div>
-              </div>
-
-              <TooltipProvider delayDuration={100}>
-                <div className='rounded-lg border bg-muted/20 p-3.5'>
-                  <div className='grid grid-cols-7 gap-2 sm:grid-cols-14'>
-                    {job.dailyHistory14d.map((day) => (
-                      <Tooltip key={day.fullDate}>
-                        <TooltipTrigger asChild>
-                          <div className='flex flex-col items-center gap-1.5'>
-                            <div
-                              className={`h-8 w-full cursor-pointer rounded-sm border transition-opacity ${getCellTone(day.status)}`}
-                            />
-                            <span className='text-[10px] text-muted-foreground tabular-nums'>
-                              {day.date}
-                            </span>
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent side='top' className='text-xs'>
-                          <div className='font-semibold tabular-nums'>
-                            {day.fullDate}
-                          </div>
-                          <div className='tabular-nums'>
-                            到达时间：{day.arrivedAt} · 入库：
-                            {day.rowsProcessed.toLocaleString()} 条
-                          </div>
-                          {day.note && (
-                            <div className='mt-0.5 max-w-[240px] text-amber-300'>
-                              {day.note}
-                            </div>
-                          )}
-                        </TooltipContent>
-                      </Tooltip>
-                    ))}
-                  </div>
-                </div>
-              </TooltipProvider>
-            </section>
-
-            <Separator />
-
-            {/* 2. 最近运行明细表 */}
-            <section className='space-y-3'>
-              <div className='flex items-center justify-between'>
-                <h3 className='text-sm font-semibold'>最近运行明细表</h3>
-                <span className='text-xs text-muted-foreground'>
-                  按账单日期倒序展示近 14 次拉取记录
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+              <span className='rounded bg-muted px-1.5 py-0.5'>{job.domain}</span>
+              <span>{job.sourceSystem}</span>
+              <span>·</span>
+              {job.status === 'Failed' ? (
+                <span className='inline-flex items-center gap-1.5 font-medium text-rose-600 dark:text-rose-400'>
+                  <span className='h-1.5 w-1.5 rounded-full bg-rose-500' />
+                  失败
                 </span>
-              </div>
-
-              <div className='overflow-x-auto rounded-lg border'>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>账单日期</TableHead>
-                      <TableHead>拉取时间</TableHead>
-                      <TableHead className='text-right'>入库条数</TableHead>
-                      <TableHead className='text-right'>耗时</TableHead>
-                      <TableHead>状态</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recentRuns.map((run) => (
-                      <TableRow
-                        key={run.fullDate}
-                        className={
-                          run.status === 'Failed'
-                            ? 'bg-rose-500/5 hover:bg-rose-500/10'
-                            : undefined
-                        }
-                      >
-                        <TableCell className='font-mono text-xs tabular-nums'>
-                          {run.fullDate}
-                          {run.note && (
-                            <div className='mt-0.5 max-w-[260px] font-sans text-[11px] text-muted-foreground'>
-                              {run.note}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className='font-mono text-xs tabular-nums'>
-                          {run.arrivedAt}
-                        </TableCell>
-                        <TableCell className='text-right text-xs tabular-nums'>
-                          {run.rowsProcessed > 0
-                            ? run.rowsProcessed.toLocaleString()
-                            : '-'}
-                        </TableCell>
-                        <TableCell className='text-right text-xs tabular-nums'>
-                          {run.duration}
-                        </TableCell>
-                        <TableCell>{renderRunBadge(run.status)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </section>
-          </div>
-        </div>
-
-        <SheetFooter className='border-t px-6 py-4'>
-          <div className='flex w-full flex-wrap items-center justify-between gap-2'>
-            <Button variant='outline' onClick={() => onOpenChange(false)}>
-              关闭
-            </Button>
-            <div className='flex flex-wrap items-center gap-2'>
+              ) : (
+                <span className='inline-flex items-center gap-1.5 text-foreground'>
+                  <span className='h-1.5 w-1.5 rounded-full bg-emerald-500' />
+                  正常
+                </span>
+              )}
+            </div>
+            <div className='flex items-center gap-2'>
               <Button
                 variant='outline'
-                className='gap-1.5'
+                size='sm'
+                className='h-7 gap-1.5 text-xs'
                 onClick={() => {
                   onOpenChange(false)
                   onOpenBackfill()
                 }}
               >
-                <History className='h-4 w-4' />
+                <History className='h-3.5 w-3.5' />
                 回补历史数据
               </Button>
               {job.hasAiDiagnosis && (
                 <Button
+                  size='sm'
                   variant={isWayfairPatched ? 'outline' : 'destructive'}
-                  className='gap-1.5'
+                  className='h-7 gap-1.5 text-xs'
                   onClick={() => {
                     onOpenChange(false)
                     onOpenAiDiagnose()
                   }}
                 >
-                  <Sparkles className='h-4 w-4' />
+                  <Sparkles className='h-3.5 w-3.5' />
                   {isWayfairPatched ? '查看 AI 诊断报告' : 'AI Check 诊断'}
                 </Button>
               )}
             </div>
           </div>
-        </SheetFooter>
+          <SheetTitle className='mt-1 font-mono text-base'>
+            {job.name}
+          </SheetTitle>
+          <SheetDescription className='text-xs'>
+            {job.label} · 调度频次：{job.schedule} · 最近执行：{job.lastRunAt}
+          </SheetDescription>
+        </SheetHeader>
+
+        <Tabs defaultValue='history' className='flex flex-1 flex-col overflow-hidden'>
+          <div className='border-b px-6 pt-2'>
+            <TabsList className='h-9 bg-transparent p-0'>
+              <TabsTrigger
+                value='history'
+                className='rounded-none border-b-2 border-transparent px-3 pb-2 text-xs data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none'
+              >
+                运行历史（近 14 天）
+              </TabsTrigger>
+              <TabsTrigger
+                value='config'
+                className='rounded-none border-b-2 border-transparent px-3 pb-2 text-xs data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none'
+              >
+                同步配置与异常摘要
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent
+            value='history'
+            className='m-0 flex-1 overflow-y-auto px-6 py-5'
+          >
+            <div className='space-y-6'>
+              {job.errorBrief && (
+                <div className='flex items-start gap-2.5 rounded-lg border border-l-2 border-l-rose-500 bg-card p-3.5 text-xs'>
+                  <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-rose-500' />
+                  <div className='space-y-1'>
+                    <div className='font-semibold text-rose-600 dark:text-rose-400'>
+                      最新异常摘要
+                    </div>
+                    <div className='font-mono text-foreground break-all'>
+                      {job.errorBrief}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 1. 近 14 天每日拉取状态条 */}
+              <section className='space-y-3'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h3 className='flex items-center gap-1.5 text-sm font-semibold'>
+                    <CalendarDays className='h-4 w-4 text-muted-foreground' />
+                    近 14 天每日拉取状态
+                  </h3>
+                  <div className='flex items-center gap-3 text-[11px] text-muted-foreground'>
+                    <span className='inline-flex items-center gap-1'>
+                      <span className='h-2 w-2 rounded-xs bg-emerald-500' />
+                      正常
+                    </span>
+                    <span className='inline-flex items-center gap-1'>
+                      <span className='h-2 w-2 rounded-xs bg-amber-500' />
+                      延迟
+                    </span>
+                    <span className='inline-flex items-center gap-1'>
+                      <span className='h-2 w-2 rounded-xs bg-rose-500' />
+                      失败
+                    </span>
+                  </div>
+                </div>
+
+                <TooltipProvider delayDuration={100}>
+                  <div className='rounded-lg border bg-muted/20 p-3.5'>
+                    <div className='grid grid-cols-7 gap-2 sm:grid-cols-14'>
+                      {job.dailyHistory14d.map((day) => (
+                        <Tooltip key={day.fullDate}>
+                          <TooltipTrigger asChild>
+                            <div className='flex flex-col items-center gap-1.5'>
+                              <div
+                                className={`h-8 w-full cursor-pointer rounded-sm border transition-opacity ${getCellTone(day.status)}`}
+                              />
+                              <span className='text-[10px] text-muted-foreground tabular-nums'>
+                                {day.date}
+                              </span>
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent side='top' className='text-xs'>
+                            <div className='font-semibold tabular-nums'>
+                              {day.fullDate}
+                            </div>
+                            <div className='tabular-nums'>
+                              到达时间：{day.arrivedAt} · 入库：
+                              {day.rowsProcessed.toLocaleString()} 条
+                            </div>
+                            {day.note && (
+                              <div className='mt-0.5 max-w-[240px] text-amber-300'>
+                                {day.note}
+                              </div>
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  </div>
+                </TooltipProvider>
+              </section>
+
+              {/* 2. 最近运行明细表 */}
+              <section className='space-y-3'>
+                <div className='flex items-center justify-between'>
+                  <h3 className='text-sm font-semibold'>最近运行明细表</h3>
+                  <span className='text-xs text-muted-foreground'>
+                    按账单日期倒序展示近 14 次拉取记录
+                  </span>
+                </div>
+
+                <div className='overflow-x-auto rounded-lg border'>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>账单日期</TableHead>
+                        <TableHead>拉取时间</TableHead>
+                        <TableHead className='text-right'>同步行数</TableHead>
+                        <TableHead className='text-right'>耗时</TableHead>
+                        <TableHead>状态</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentRuns.map((run) => (
+                        <TableRow
+                          key={run.fullDate}
+                          className={
+                            run.status === 'Failed'
+                              ? 'border-l-2 border-l-rose-500 hover:bg-muted/40'
+                              : 'hover:bg-muted/40'
+                          }
+                        >
+                          <TableCell
+                            className={`font-mono text-xs tabular-nums ${
+                              run.status === 'Failed'
+                                ? 'border-l-2 border-l-rose-500'
+                                : ''
+                            }`}
+                          >
+                            {run.fullDate}
+                            {run.note && (
+                              <div className='mt-0.5 max-w-[300px] font-sans text-[11px] text-muted-foreground'>
+                                {run.note}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className='font-mono text-xs whitespace-nowrap tabular-nums'>
+                            {run.arrivedAt}
+                          </TableCell>
+                          <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
+                            {run.rowsProcessed > 0
+                              ? run.rowsProcessed.toLocaleString()
+                              : '-'}
+                          </TableCell>
+                          <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
+                            {run.duration}
+                          </TableCell>
+                          <TableCell>{renderRunStatus(run.status)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </section>
+            </div>
+          </TabsContent>
+
+          <TabsContent
+            value='config'
+            className='m-0 flex-1 overflow-y-auto px-6 py-5'
+          >
+            <div className='space-y-4'>
+              <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+                <div className='rounded-lg border p-3.5'>
+                  <div className='text-xs text-muted-foreground'>上游系统</div>
+                  <div className='mt-1 text-sm font-medium'>
+                    {job.sourceSystem}
+                  </div>
+                </div>
+                <div className='rounded-lg border p-3.5'>
+                  <div className='text-xs text-muted-foreground'>上游源域 / 渠道</div>
+                  <div className='mt-1 text-sm font-medium'>
+                    {job.domain} · {job.channel}
+                  </div>
+                </div>
+                <div className='rounded-lg border p-3.5'>
+                  <div className='text-xs text-muted-foreground'>最近耗时</div>
+                  <div className='mt-1 text-sm font-medium tabular-nums'>
+                    {job.duration}
+                  </div>
+                </div>
+              </div>
+
+              <div className='rounded-lg border p-4'>
+                <div className='text-xs font-medium text-muted-foreground'>
+                  任务描述
+                </div>
+                <p className='mt-1.5 text-sm leading-relaxed text-foreground'>
+                  {job.summary}
+                </p>
+              </div>
+
+              {job.errorBrief && (
+                <div className='rounded-lg border border-l-2 border-l-rose-500 p-4'>
+                  <div className='text-xs font-medium text-rose-600 dark:text-rose-400'>
+                    异常报错信息
+                  </div>
+                  <p className='mt-1.5 font-mono text-xs leading-relaxed text-foreground break-all'>
+                    {job.errorBrief}
+                  </p>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>
       </SheetContent>
     </Sheet>
   )

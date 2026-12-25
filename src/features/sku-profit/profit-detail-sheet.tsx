@@ -27,6 +27,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -37,20 +38,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import {
-  type ChannelMode,
   type ComputedSkuProfitRow,
   type Currency,
   DEFAULT_PERIOD,
   buildProfitBreakdown,
   formatMoney,
 } from './data'
-
-const CHANNEL_BADGE_CLASS: Record<ChannelMode, string> = {
-  '3P': 'bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-400',
-  DSV: 'bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-400',
-  DI: 'bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-400',
-  DTC: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
-}
 
 interface ProfitDetailSheetProps {
   open: boolean
@@ -82,30 +75,31 @@ export function ProfitDetailSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-      >
+      <SheetContent side='right' size='l2'>
         {row && (
           <>
             <SheetHeader className='border-b px-6 py-4 pe-12'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <Badge variant='outline' className='font-mono text-xs'>
-                  {row.sku}
-                </Badge>
-                <Badge
-                  variant='outline'
-                  className={CHANNEL_BADGE_CLASS[row.channelMode]}
-                >
-                  {row.channelSite} · {row.channelMode}
-                </Badge>
-                <Badge variant='secondary' className='font-mono text-xs'>
-                  {DEFAULT_PERIOD} · 当前已发布口径 ({row.versionTag})
-                </Badge>
+              <div className='flex flex-wrap items-center gap-2.5'>
+                <SheetTitle className='text-lg'>
+                  {row.productName} · 贡献利润构成与来源复算
+                </SheetTitle>
+                <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground'>
+                  {row.sku} · {row.channelSite} ({row.channelMode})
+                </span>
+                <StatusDot
+                  tone={
+                    row.statusCode === 'loss_warning'
+                      ? 'danger'
+                      : row.statusCode === 'pending_rent'
+                        ? 'warning'
+                        : row.statusCode === 'published_v2'
+                          ? 'success'
+                          : 'neutral'
+                  }
+                  label={`${DEFAULT_PERIOD} · ${row.versionTag}`}
+                  className='font-mono'
+                />
               </div>
-              <SheetTitle className='mt-1 text-lg'>
-                {row.productName} · 贡献利润构成与来源复算
-              </SheetTitle>
               <SheetDescription className='text-xs'>
                 销量 {row.unitsSold} 件 · {row.bomDetail} · 单件 {row.cbm} CBM ·
                 点击任意构成行展开“真实样例行 + 模拟汇总行”或分摊依据
@@ -415,40 +409,31 @@ export function ProfitDetailSheet({
             </div>
 
             <SheetFooter className='border-t px-6 py-4'>
-              <div className='flex w-full flex-wrap items-center justify-between gap-2'>
+              <div className='flex w-full flex-wrap items-center justify-end gap-2'>
                 <Button
                   type='button'
                   variant='outline'
-                  onClick={() => onOpenChange(false)}
+                  className='gap-1.5'
+                  onClick={() => {
+                    onOpenChange(false)
+                    onOpenSameSkuCompare(row.sku)
+                  }}
                 >
-                  关闭
+                  <GitCompareArrows className='h-4 w-4' />
+                  同款渠道对比
                 </Button>
-                <div className='flex flex-wrap items-center gap-2'>
+                {row.drilldownCaseId && (
                   <Button
                     type='button'
-                    variant='outline'
                     className='gap-1.5'
-                    onClick={() => {
-                      onOpenChange(false)
-                      onOpenSameSkuCompare(row.sku)
-                    }}
+                    onClick={() =>
+                      onOpenOrderDrilldown(row.drilldownCaseId!, row.sku)
+                    }
                   >
-                    <GitCompareArrows className='h-4 w-4' />
-                    同款渠道对比
+                    <FileSearch className='h-4 w-4' />
+                    穿透典型订单 ({row.drilldownCaseId})
                   </Button>
-                  {row.drilldownCaseId && (
-                    <Button
-                      type='button'
-                      className='gap-1.5'
-                      onClick={() =>
-                        onOpenOrderDrilldown(row.drilldownCaseId!, row.sku)
-                      }
-                    >
-                      <FileSearch className='h-4 w-4' />
-                      穿透典型订单 ({row.drilldownCaseId})
-                    </Button>
-                  )}
-                </div>
+                )}
               </div>
             </SheetFooter>
           </>
@@ -591,22 +576,16 @@ export function SameSkuCompareSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-      >
+      <SheetContent side='right' size='l2'>
         <SheetHeader className='border-b px-6 py-4 pe-12'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Badge variant='secondary' className='text-xs'>
-              同款多渠道横向对比
-            </Badge>
-            <Badge variant='outline' className='font-mono text-xs'>
+          <div className='flex flex-wrap items-center gap-2.5'>
+            <SheetTitle className='text-lg'>
+              同款商品跨渠道单件贡献对比
+            </SheetTitle>
+            <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
               {DEFAULT_PERIOD} · {currency}
-            </Badge>
+            </span>
           </div>
-          <SheetTitle className='mt-1 text-lg'>
-            同款商品跨渠道单件贡献对比
-          </SheetTitle>
           <SheetDescription className='text-xs'>
             同款、同期间、同币种、同采购成本口径下的商品对外经营贡献对比（只改变查看范围，不改变分摊分母）
           </SheetDescription>
@@ -614,7 +593,7 @@ export function SameSkuCompareSheet({
           <div className='mt-2 flex flex-wrap items-center gap-2 pt-1'>
             <span className='text-xs text-muted-foreground'>切换对比商品：</span>
             <Select value={sku} onValueChange={onSkuChange}>
-              <SelectTrigger className='h-8 w-[340px] text-xs'>
+              <SelectTrigger className='h-8 w-full max-w-[440px] sm:w-[440px] text-xs'>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -697,12 +676,9 @@ export function SameSkuCompareSheet({
                       <TableHead key={r.id} className='text-right text-xs'>
                         <div className='inline-flex items-center gap-1.5'>
                           <span>{r.channelSite}</span>
-                          <Badge
-                            variant='outline'
-                            className={`h-5 px-1.5 text-[10px] ${CHANNEL_BADGE_CLASS[r.channelMode]}`}
-                          >
+                          <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground'>
                             {r.channelMode}
-                          </Badge>
+                          </span>
                         </div>
                       </TableHead>
                     ))}
@@ -730,16 +706,6 @@ export function SameSkuCompareSheet({
             </div>
           </div>
         </div>
-
-        <SheetFooter className='border-t px-6 py-4'>
-          <Button
-            type='button'
-            variant='outline'
-            onClick={() => onOpenChange(false)}
-          >
-            关闭
-          </Button>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

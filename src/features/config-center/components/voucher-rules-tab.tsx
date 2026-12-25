@@ -10,7 +10,6 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -37,6 +36,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import {
   Table,
@@ -187,7 +187,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
         </div>
 
         {/* Atomic Single-Line Table */}
-        <div className='overflow-x-auto rounded-md border bg-card'>
+        <div className='rounded-lg border bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -200,9 +200,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                 )}
                 {visibleCols.ruleVersion && <TableHead>版本</TableHead>}
                 {visibleCols.enabled && <TableHead>状态</TableHead>}
-                <TableHead className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
-                  操作
-                </TableHead>
+                <TableHead className='w-16 text-right'>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -212,37 +210,32 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                   className='cursor-pointer hover:bg-muted/50'
                   onClick={() => openRuleDetail(rule, false)}
                 >
-                  <TableCell className='text-sm font-medium'>
+                  <TableCell className='text-sm font-medium whitespace-nowrap'>
                     {rule.name}
                   </TableCell>
                   {visibleCols.bizScene && (
-                    <TableCell>
-                      <Badge variant='outline' className='text-xs font-normal'>
-                        {rule.bizScene}
-                      </Badge>
+                    <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
+                      {rule.bizScene}
                     </TableCell>
                   )}
                   {visibleCols.channelScope && (
-                    <TableCell className='text-xs text-muted-foreground'>
+                    <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
                       {rule.channelScope}
                     </TableCell>
                   )}
                   {visibleCols.ownerSystem && (
-                    <TableCell>
-                      <Badge
-                        variant='outline'
-                        className={
-                          rule.ownerSystem === '业财平台制证'
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                            : 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
-                        }
-                      >
-                        {rule.ownerSystem}
-                      </Badge>
+                    <TableCell
+                      className={
+                        rule.ownerSystem === '业财平台制证'
+                          ? 'text-xs text-foreground whitespace-nowrap'
+                          : 'text-xs text-muted-foreground whitespace-nowrap'
+                      }
+                    >
+                      {rule.ownerSystem}
                     </TableCell>
                   )}
                   {visibleCols.summaryDimension && (
-                    <TableCell className='max-w-[240px]'>
+                    <TableCell className='max-w-[200px]'>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span className='block truncate text-xs text-muted-foreground'>
@@ -256,30 +249,39 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                     </TableCell>
                   )}
                   {visibleCols.ruleVersion && (
-                    <TableCell className='font-mono text-xs text-muted-foreground'>
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
                       {rule.ruleVersion}
                     </TableCell>
                   )}
                   {visibleCols.enabled && (
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Switch
-                        checked={rule.enabled}
-                        onCheckedChange={(checked) => {
-                          onToggleRule(rule.id, checked)
-                          toast.info(
-                            `${rule.name} 已${checked ? '启用' : '停用'}`,
-                            {
-                              duration: 2400,
-                              description: '已记账凭证保留原规则版本不受影响。',
-                            }
-                          )
-                        }}
-                        aria-label={`切换 ${rule.name} 启用状态`}
-                      />
+                    <TableCell
+                      className='whitespace-nowrap'
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className='flex items-center gap-2'>
+                        <Switch
+                          checked={rule.enabled}
+                          onCheckedChange={(checked) => {
+                            onToggleRule(rule.id, checked)
+                            toast.info(
+                              `${rule.name} 已${checked ? '启用' : '停用'}`,
+                              {
+                                duration: 2400,
+                                description:
+                                  '已记账凭证保留原规则版本不受影响。',
+                              }
+                            )
+                          }}
+                          aria-label={`切换 ${rule.name} 启用状态`}
+                        />
+                        {!rule.enabled && (
+                          <StatusDot tone='warning' label='已停用' />
+                        )}
+                      </div>
                     </TableCell>
                   )}
                   <TableCell
-                    className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
+                    className='text-right'
                     onClick={(e) => e.stopPropagation()}
                   >
                     <DropdownMenu>
@@ -339,28 +341,24 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
             }
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedRule && (
               <>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <Badge variant='outline' className='font-mono'>
+                  <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+                    <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-foreground'>
                       {selectedRule.ruleCode}
-                    </Badge>
-                    <Badge
-                      variant='outline'
-                      className={
-                        selectedRule.ownerSystem === '业财平台制证'
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                          : 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
-                      }
-                    >
-                      {selectedRule.ownerSystem}
-                    </Badge>
-                    <Badge variant='outline'>{selectedRule.bizScene}</Badge>
+                    </span>
+                    <span>·</span>
+                    <span>{selectedRule.ownerSystem}</span>
+                    <span>·</span>
+                    <span>{selectedRule.bizScene}</span>
+                    {!selectedRule.enabled && (
+                      <>
+                        <span>·</span>
+                        <StatusDot tone='warning' label='已停用' />
+                      </>
+                    )}
                   </div>
                   <SheetTitle className='mt-1 text-lg'>
                     {selectedRule.name}
@@ -401,14 +399,13 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                       <div className='text-sm font-semibold'>必备业务依据</div>
                       <div className='flex flex-wrap gap-2'>
                         {selectedRule.requiredEvidence.map((ev) => (
-                          <Badge
+                          <span
                             key={ev}
-                            variant='secondary'
-                            className='gap-1 font-normal'
+                            className='inline-flex items-center gap-1 rounded bg-muted/60 px-2 py-0.5 text-xs text-foreground'
                           >
-                            <ShieldCheck className='h-3 w-3 text-emerald-600' />
+                            <ShieldCheck className='h-3 w-3 text-muted-foreground' />
                             {ev}
-                          </Badge>
+                          </span>
                         ))}
                       </div>
                     </div>
@@ -443,16 +440,9 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                             {selectedRule.accountMappings.map((m, idx) => (
                               <TableRow key={idx}>
                                 <TableCell>
-                                  <Badge
-                                    variant='outline'
-                                    className={
-                                      m.side === '借方'
-                                        ? 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                    }
-                                  >
+                                  <span className='rounded bg-muted/60 px-1.5 py-0.5 text-xs text-foreground'>
                                     {m.side}
-                                  </Badge>
+                                  </span>
                                 </TableCell>
                                 <TableCell className='font-mono text-xs text-muted-foreground'>
                                   {m.accountCode}
@@ -482,10 +472,10 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                             历史样例试算结果（样例日{' '}
                             {selectedRule.dryRunSample.sampleDate}）
                           </span>
-                          <Badge variant='outline' className='bg-background'>
+                          <span className='rounded bg-background px-2 py-0.5 font-mono text-muted-foreground tabular-nums'>
                             拟生成 {selectedRule.dryRunSample.generatedVoucherCount}{' '}
                             张草稿
-                          </Badge>
+                          </span>
                         </div>
                         <div className='mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4'>
                           <div className='rounded border bg-background p-2'>
@@ -500,7 +490,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                             <div className='text-muted-foreground'>
                               正常制证
                             </div>
-                            <div className='mt-0.5 font-mono text-sm font-semibold text-emerald-600 tabular-nums'>
+                            <div className='mt-0.5 font-mono text-sm font-semibold tabular-nums'>
                               {selectedRule.dryRunSample.normalCount} 笔
                             </div>
                           </div>
@@ -516,7 +506,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                             <div className='text-muted-foreground'>
                               排除 / 待核实
                             </div>
-                            <div className='mt-0.5 font-mono text-sm font-semibold text-rose-600 tabular-nums'>
+                            <div className='mt-0.5 font-mono text-sm font-semibold text-destructive tabular-nums'>
                               {selectedRule.dryRunSample.excludedPendingCount} 笔
                             </div>
                           </div>
@@ -525,7 +515,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                           {selectedRule.dryRunSample.note}
                         </p>
                         {selectedRule.dryRunSample.excludedReason && (
-                          <p className='mt-1 text-rose-700 dark:text-rose-300'>
+                          <p className='mt-1 text-destructive'>
                             排除原因：{selectedRule.dryRunSample.excludedReason}
                           </p>
                         )}
@@ -535,16 +525,7 @@ export function VoucherRulesTab({ rules, onToggleRule }: VoucherRulesTabProps) {
                 </div>
 
                 <SheetFooter className='border-t px-6 py-4'>
-                  <div className='flex w-full flex-wrap items-center justify-between gap-2'>
-                    <Button
-                      variant='outline'
-                      onClick={() => {
-                        setSelectedRuleId(null)
-                        setDryRunShown(false)
-                      }}
-                    >
-                      关闭
-                    </Button>
+                  <div className='flex w-full items-center justify-end gap-2'>
                     <Button
                       onClick={() => {
                         setDryRunShown(true)

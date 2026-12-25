@@ -3,10 +3,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   Calculator,
   Eye,
-  Layers,
+  HelpCircle,
   RotateCcw,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -15,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -23,6 +23,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -30,7 +36,6 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import {
-  type ChannelMode,
   type ComputedSkuProfitRow,
   DEFAULT_ENTITY,
   DEFAULT_PERIOD,
@@ -43,13 +48,6 @@ import { useSkuProfit } from '@/features/sku-profit/sku-profit-context'
 export const Route = createFileRoute('/_authenticated/sku-profit/compare')({
   component: SameSkuComparePage,
 })
-
-const CHANNEL_BADGE_CLASS: Record<ChannelMode, string> = {
-  '3P': 'bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-400',
-  DSV: 'bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-400',
-  DI: 'bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-400',
-  DTC: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
-}
 
 const COMPARABLE_SKUS = [
   {
@@ -206,7 +204,7 @@ function SameSkuComparePage() {
   ]
 
   return (
-    <>
+    <TooltipProvider delayDuration={200}>
       <Header fixed>
         <Search />
         <div className='ms-auto flex items-center space-x-4'>
@@ -221,22 +219,30 @@ function SameSkuComparePage() {
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2.5'>
             <h1 className='text-2xl font-bold tracking-tight'>同款渠道对比</h1>
-            <Badge variant='secondary' className='font-mono text-xs font-normal'>
-              {DEFAULT_PERIOD}
-            </Badge>
-            <Badge variant='outline' className='text-xs font-normal text-muted-foreground'>
-              {DEFAULT_ENTITY}
-            </Badge>
-            <Badge
-              variant='outline'
-              className={
-                rentPublished
-                  ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-500/10 font-mono text-xs text-amber-700 dark:text-amber-300'
-              }
-            >
-              {rentPublished ? '当前口径 v2' : '当前口径 v1 · 待分摊仓租'}
-            </Badge>
+            <span className='inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
+              <StatusDot
+                tone={rentPublished ? 'success' : 'warning'}
+                label={`${DEFAULT_PERIOD} · ${rentPublished ? '口径 v2' : '口径 v1 · 待分摊仓租'}`}
+                className='font-mono'
+              />
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  className='inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                  aria-label='对比口径与假设说明'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom' className='max-w-xs space-y-1 text-xs'>
+                <p>核算主体：{DEFAULT_ENTITY}</p>
+                <p>
+                  同款、同期间、同币种、同采购成本口径对比（只改变查看范围，不改变分摊分母）。
+                </p>
+              </TooltipContent>
+            </Tooltip>
           </div>
 
           <div className='flex flex-wrap items-center gap-2'>
@@ -277,84 +283,92 @@ function SameSkuComparePage() {
         </div>
 
         {/* 商品选择器 */}
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <div className='flex flex-wrap items-center gap-2.5'>
-            <span className='text-xs font-medium text-muted-foreground'>
-              锁定标准 SKU：
-            </span>
-            <Select value={compareSku} onValueChange={setCompareSku}>
-              <SelectTrigger className='h-8 w-[380px] text-xs'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {COMPARABLE_SKUS.map((item) => (
-                  <SelectItem key={item.sku} value={item.sku}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <span className='text-xs text-muted-foreground'>
-            同款、同期间、同币种、同采购成本口径对比（只改变查看范围，不改变分摊分母）
+        <div className='flex flex-wrap items-center gap-2.5'>
+          <span className='text-xs font-medium text-muted-foreground'>
+            锁定标准 SKU：
           </span>
+          <Select value={compareSku} onValueChange={setCompareSku}>
+            <SelectTrigger className='h-8 w-full max-w-[480px] sm:w-[480px] text-xs'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COMPARABLE_SKUS.map((item) => (
+                <SelectItem key={item.sku} value={item.sku}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        {/* 核心单件差额结论卡 */}
+        {/* 核心单件差额紧凑提示条 */}
         {isDeskPair && unitDiffUsd !== null && (
-          <div
-            className={`rounded-lg border p-4 ${
-              rentPublished
-                ? 'border-blue-500/30 bg-blue-500/5'
-                : 'border-amber-500/40 bg-amber-500/10'
-            }`}
-          >
-            <div className='flex flex-wrap items-start justify-between gap-3'>
-              <div className='space-y-1'>
-                <div className='flex items-center gap-2 text-sm font-semibold'>
-                  <Layers className='h-4 w-4 text-primary' />
-                  {rentPublished ? (
-                    <span>
-                      仓租计入后：Walmart DI 每件多贡献{' '}
-                      <span className='font-mono text-base text-primary tabular-nums'>
-                        {formatMoney(unitDiffUsd, currency, { decimals: 2 })}
-                      </span>
+          <div className='flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-2.5'>
+            <div className='flex min-w-0 flex-wrap items-center gap-2 text-xs'>
+              <StatusDot
+                tone={rentPublished ? 'info' : 'warning'}
+                label={rentPublished ? '仓租已计入' : '仓租待分摊'}
+              />
+              <span className='font-medium text-foreground'>
+                {rentPublished ? (
+                  <>
+                    Walmart DI 每件多贡献{' '}
+                    <span className='font-mono text-sm font-semibold text-primary tabular-nums'>
+                      {formatMoney(unitDiffUsd, currency, { decimals: 2 })}
                     </span>
-                  ) : (
-                    <span>
-                      当前已计费用下：Walmart DI 每件多贡献{' '}
-                      <span className='font-mono text-base text-amber-700 tabular-nums dark:text-amber-300'>
-                        {formatMoney(unitDiffUsd, currency, { decimals: 2 })}
-                      </span>
-                      ，Amazon US 仍有仓租待计入
+                    <span className='ml-1.5 text-muted-foreground font-normal'>
+                      （Amazon US {formatMoney(desk3p!.unitContribution!, currency, { decimals: 2 })} vs Walmart DI {formatMoney(deskDi!.unitContribution!, currency, { decimals: 2 })}）
                     </span>
-                  )}
-                </div>
-                <p className='text-xs text-muted-foreground'>
-                  {rentPublished
-                    ? `Amazon US 单件贡献已由 ${formatMoney(26.4, currency, { decimals: 2 })} 降至 ${formatMoney(desk3p!.unitContribution!, currency, { decimals: 2 })}（含 2 月美仓 A 仓租 ${formatMoney(-1512, currency)}），Walmart DI 保持 ${formatMoney(28.65, currency, { decimals: 2 })}。`
-                    : '2 月美国仓 A 专属区月租（WH-US-202602-01）尚未发布分摊；发布后 Amazon US 单件贡献将进一步下降，DI 整柜直发不受影响。'}
-                </p>
-                <p className='text-[11px] text-muted-foreground'>
-                  决策边界提示：以上仅比较当期单件经营贡献，未纳入供货量上限、DI Net 60 账期资金占用及库存周转风险，不可据此直接将全部销量切至 DI。
-                </p>
-              </div>
-              <Button
-                type='button'
-                size='sm'
-                variant={rentPublished ? 'outline' : 'default'}
-                onClick={goToRentAllocation}
-                className='shrink-0 gap-1.5 text-xs'
-              >
-                <Calculator className='h-3.5 w-3.5' />
-                {rentPublished ? '复算仓租分摊结果' : '去分摊仓租并重看差距'}
-              </Button>
+                  </>
+                ) : (
+                  <>
+                    当前已计费用下 Walmart DI 每件多贡献{' '}
+                    <span className='font-mono text-sm font-semibold tabular-nums'>
+                      {formatMoney(unitDiffUsd, currency, { decimals: 2 })}
+                    </span>
+                    <span className='ml-1.5 text-muted-foreground font-normal'>
+                      （Amazon US 尚有 2 月美仓 A 仓租待计入）
+                    </span>
+                  </>
+                )}
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type='button'
+                    className='inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                    aria-label='查看差异说明与决策边界'
+                  >
+                    <HelpCircle className='h-3.5 w-3.5' />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side='bottom' className='max-w-sm space-y-1.5 text-xs'>
+                  <p>
+                    {rentPublished
+                      ? `Amazon US 单件贡献已由 ${formatMoney(26.4, currency, { decimals: 2 })} 降至 ${formatMoney(desk3p!.unitContribution!, currency, { decimals: 2 })}（含 2 月美仓 A 仓租 ${formatMoney(-1512, currency)}），Walmart DI 保持 ${formatMoney(28.65, currency, { decimals: 2 })}。`
+                      : '2 月美国仓 A 专属区月租（WH-US-202602-01）尚未发布分摊；发布后 Amazon US 单件贡献将进一步下降，DI 整柜直发不受影响。'}
+                  </p>
+                  <p className='text-muted-foreground'>
+                    决策边界提示：以上仅比较当期单件经营贡献，未纳入供货量上限、DI Net 60 账期资金占用及库存周转风险，不可据此直接将全部销量切至 DI。
+                  </p>
+                </TooltipContent>
+              </Tooltip>
             </div>
+            <Button
+              type='button'
+              size='sm'
+              variant={rentPublished ? 'outline' : 'default'}
+              onClick={goToRentAllocation}
+              className='h-7 shrink-0 gap-1.5 text-xs'
+            >
+              <Calculator className='h-3.5 w-3.5' />
+              {rentPublished ? '复算仓租分摊结果' : '去分摊仓租并重看差距'}
+            </Button>
           </div>
         )}
 
         {/* 横向单件指标并排对比表 */}
-        <div className='overflow-x-auto rounded-md border bg-card'>
+        <div className='max-w-4xl overflow-x-auto rounded-md border bg-card'>
           <Table>
             <TableHeader>
               <TableRow className='bg-muted/40 hover:bg-muted/40'>
@@ -365,12 +379,9 @@ function SameSkuComparePage() {
                   <TableHead key={r.id} className='text-right text-xs'>
                     <div className='inline-flex items-center justify-end gap-1.5'>
                       <span>{r.channelSite}</span>
-                      <Badge
-                        variant='outline'
-                        className={`h-5 px-1.5 text-[10px] ${CHANNEL_BADGE_CLASS[r.channelMode]}`}
-                      >
+                      <span className='inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground'>
                         {r.channelMode}
-                      </Badge>
+                      </span>
                     </div>
                   </TableHead>
                 ))}
@@ -443,6 +454,6 @@ function SameSkuComparePage() {
         initialCaseId={drilldownCaseId}
         currency={currency}
       />
-    </>
+    </TooltipProvider>
   )
 }

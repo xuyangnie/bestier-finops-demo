@@ -8,17 +8,12 @@ import {
   Calendar as CalendarIcon,
   CheckCircle2,
   ChevronDown,
-  Coins,
   Download,
   HelpCircle,
   Layers,
-  Percent,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
   Store,
-  TrendingUp,
-  Wallet,
 } from 'lucide-react'
 import {
   Bar,
@@ -45,6 +40,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { KpiStatCard } from '@/components/ui/kpi-stat-card'
 import { Label } from '@/components/ui/label'
 import {
   Popover,
@@ -59,6 +55,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
@@ -385,6 +382,9 @@ export function Dashboard() {
   const [mode, setMode] = useState<ChannelMode>('ALL')
   const [channelId, setChannelId] = useState<ChannelFilterId>('ALL')
   const [compareBy, setCompareBy] = useState<'mode' | 'channel'>('mode')
+  const [secondaryChartTab, setSecondaryChartTab] = useState<
+    'comparison' | 'waterfall'
+  >('comparison')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [widgets, setWidgets] =
     useState<DashboardWidgetsConfig>(DEFAULT_WIDGETS)
@@ -568,6 +568,15 @@ export function Dashboard() {
 
   const isProvisional = dataset.releaseStatus === 'provisional'
 
+  const showComparison = widgets.charts.modeComparison
+  const showWaterfall = widgets.charts.waterfall
+  const effectiveSecondaryTab: 'comparison' | 'waterfall' =
+    showComparison && !showWaterfall
+      ? 'comparison'
+      : !showComparison && showWaterfall
+        ? 'waterfall'
+        : secondaryChartTab
+
   const toggleKpi = (key: keyof DashboardWidgetsConfig['kpis']) => {
     setWidgets((prevCfg) => ({
       ...prevCfg,
@@ -616,20 +625,14 @@ export function Dashboard() {
                 <PopoverTrigger asChild>
                   <button
                     type='button'
-                    className={
-                      isProvisional
-                        ? 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-300'
-                        : 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400'
-                    }
+                    className='inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 transition-colors hover:bg-muted'
                   >
-                    <span
-                      className={
-                        isProvisional
-                          ? 'h-1.5 w-1.5 rounded-full bg-amber-500'
-                          : 'h-1.5 w-1.5 rounded-full bg-emerald-500'
+                    <StatusDot
+                      tone={isProvisional ? 'warning' : 'success'}
+                      label={
+                        isProvisional ? '2026-02 · 暂估' : '2026-01 · 已关账'
                       }
                     />
-                    {isProvisional ? '2026-02 暂估版' : '2026-01 已关账'}
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align='start' className='w-80 space-y-2.5 text-xs'>
@@ -823,25 +826,25 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* 顶部紧凑控制栏：大厂二合一 DateRangePicker + 模式筛选 + 币种切换 */}
-        <div className='flex flex-col gap-3 rounded-lg border bg-card px-4 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'>
-          <div className='flex flex-wrap items-center gap-3'>
+        {/* 顶部紧凑控制栏：单行防折行 DateRangePicker + 模式筛选 + 币种切换 */}
+        <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2'>
+          <div className='flex flex-wrap items-center gap-2'>
             <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
               <PopoverTrigger asChild>
                 <Button
                   type='button'
                   variant='outline'
                   size='sm'
-                  className='h-8 gap-2 px-3 text-xs font-normal'
+                  className='h-8 gap-1.5 px-2.5 text-xs font-normal whitespace-nowrap'
                 >
-                  <CalendarIcon className='h-3.5 w-3.5 text-muted-foreground' />
+                  <CalendarIcon className='h-3.5 w-3.5 shrink-0 text-muted-foreground' />
                   <span className='font-medium text-foreground'>
                     {activePresetLabel}
                   </span>
                   <span className='text-muted-foreground tabular-nums'>
                     {rangeText}
                   </span>
-                  <ChevronDown className='h-3.5 w-3.5 text-muted-foreground' />
+                  <ChevronDown className='h-3.5 w-3.5 shrink-0 text-muted-foreground' />
                 </Button>
               </PopoverTrigger>
               <PopoverContent align='start' className='w-auto p-0'>
@@ -904,11 +907,11 @@ export function Dashboard() {
 
             <Separator
               orientation='vertical'
-              className='hidden h-5 sm:block'
+              className='hidden h-5 lg:block'
             />
 
-            <div className='flex flex-wrap items-center gap-2'>
-              <Layers className='h-4 w-4 text-muted-foreground' />
+            <div className='flex items-center gap-2'>
+              <Layers className='hidden h-4 w-4 text-muted-foreground xl:block' />
               <Tabs
                 value={mode}
                 onValueChange={(v) => handleModeChange(v as ChannelMode)}
@@ -938,7 +941,7 @@ export function Dashboard() {
               >
                 <SelectTrigger
                   size='sm'
-                  className='h-8 w-[176px] text-xs font-normal'
+                  className='h-8 w-[160px] text-xs font-normal'
                   aria-label='按渠道平台筛选'
                 >
                   <Store className='me-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground' />
@@ -958,12 +961,12 @@ export function Dashboard() {
             </div>
           </div>
 
-          <div className='inline-flex items-center rounded-md border bg-muted/40 p-0.5'>
+          <div className='inline-flex shrink-0 items-center rounded-md border bg-muted/40 p-0.5'>
             <Button
               type='button'
               variant={currency === 'USD' ? 'default' : 'ghost'}
               size='sm'
-              className='h-7 px-3 text-xs tabular-nums'
+              className='h-7 px-2.5 text-xs tabular-nums'
               onClick={() => setCurrency('USD')}
             >
               USD ($)
@@ -972,7 +975,7 @@ export function Dashboard() {
               type='button'
               variant={currency === 'RMB' ? 'default' : 'ghost'}
               size='sm'
-              className='h-7 px-3 text-xs tabular-nums'
+              className='h-7 px-2.5 text-xs tabular-nums'
               onClick={() => setCurrency('RMB')}
             >
               RMB (¥)
@@ -980,256 +983,199 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* 可配置的核心 KPI 指标卡 */}
+        {/* 可配置的核心 KPI 指标卡（统一使用 KpiStatCard 防折行 3 层规范） */}
         <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-          {/* KPI 1: 净销售额 / GMV */}
+          {/* KPI 1: 净销售额 */}
           {widgets.kpis.netSales && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <div className='flex items-center gap-1.5'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  净销售额 / GMV
-                </CardTitle>
-                <MetricInfoBadge
-                  metricId='metric_net_sales'
-                  currentValueDisplay={formatMoney(current.netSales, currency)}
-                  contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（例单 AMZ-202601-8801 的 -30 为本订单对 2 月当期的影响，非当前汇总值）`}
-                />
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type='button'
-                      aria-label='GMV 与净销售额口径差异'
-                      className='text-muted-foreground transition-colors hover:text-foreground'
-                    >
-                      <HelpCircle className='h-3.5 w-3.5' />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align='start' className='w-80 text-xs'>
-                    <div className='font-semibold text-foreground'>
-                      前台 GMV vs 财务净销售额口径说明
-                    </div>
-                    <Separator className='my-2' />
-                    <p className='leading-relaxed text-muted-foreground'>
-                      公司对外及运营常看前台 GMV（含价外税、取消单、促销折扣及退款前总额），本期为{' '}
-                      <span className='font-medium text-foreground tabular-nums'>
-                        {formatMoney(current.gmv, currency)}
-                      </span>
-                      ；财务核算与利润瀑布以剔除价外税（
-                      {formatMoney(current.excludedTax, currency)}
-                      ）、取消与退款后的净销售额{' '}
-                      <span className='font-medium text-foreground tabular-nums'>
-                        {formatMoney(current.netSales, currency)}
-                      </span>{' '}
-                      为准（与「销售与广告」子页严格钩稽）。
-                    </p>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <Badge
-                variant='outline'
-                className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-400'
-              >
-                <ShieldCheck className='h-3 w-3' />
-                已剔除价外税
-              </Badge>
-            </CardHeader>
-            <CardContent>
-              <div className='text-2xl font-bold tracking-tight tabular-nums'>
-                {formatMoney(current.netSales, currency)}
-              </div>
-              <div className='mt-1.5 flex items-center justify-between gap-2 text-xs'>
-                <span className='text-muted-foreground tabular-nums'>
-                  前台 GMV {formatMoney(current.gmv, currency)}
+            <KpiStatCard
+              title='净销售额'
+              infoSlot={
+                <span className='inline-flex items-center gap-1'>
+                  <MetricInfoBadge
+                    metricId='metric_net_sales'
+                    currentValueDisplay={formatMoney(current.netSales, currency)}
+                    contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（例单 AMZ-202601-8801 的 -30 为本订单对 2 月当期的影响，非当前汇总值）`}
+                  />
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type='button'
+                        aria-label='GMV 与净销售额口径差异'
+                        className='inline-flex items-center text-muted-foreground/70 transition-colors hover:text-foreground'
+                      >
+                        <HelpCircle className='h-3.5 w-3.5' />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align='start' className='w-80 text-xs'>
+                      <div className='flex items-center justify-between gap-2'>
+                        <span className='font-semibold text-foreground'>
+                          前台 GMV vs 财务净销售额
+                        </span>
+                        <span className='rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground'>
+                          已剔除价外税
+                        </span>
+                      </div>
+                      <Separator className='my-2' />
+                      <p className='leading-relaxed text-muted-foreground'>
+                        公司对外及运营常看前台 GMV（含价外税、取消单、促销折扣及退款前总额），本期为{' '}
+                        <span className='font-medium text-foreground tabular-nums'>
+                          {formatMoney(current.gmv, currency)}
+                        </span>
+                        ；财务核算与利润瀑布以剔除价外税（
+                        {formatMoney(current.excludedTax, currency)}
+                        ）、取消与退款（差额 -
+                        {formatMoney(current.gmv - current.netSales, currency)}
+                        ）后的净销售额{' '}
+                        <span className='font-medium text-foreground tabular-nums'>
+                          {formatMoney(current.netSales, currency)}
+                        </span>{' '}
+                        为准（与「销售与广告」子页严格钩稽）。
+                      </p>
+                    </PopoverContent>
+                  </Popover>
                 </span>
-                <span className='text-muted-foreground tabular-nums'>
-                  税/退差额 -{formatMoney(current.gmv - current.netSales, currency)}
-                </span>
-              </div>
-              <div className='mt-1.5 flex items-center justify-between gap-2 text-xs'>
-                <div className='flex items-center gap-1.5'>
-                  <span className='text-muted-foreground'>
-                    较 {dataset.prevPeriod}
-                  </span>
+              }
+              meta={`GMV ${formatConvertedMoney(current.gmv * fxRate, currency, { compact: true })}`}
+              value={formatMoney(current.netSales, currency)}
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums'>
+                  <span>较 {dataset.prevPeriod}</span>
                   <MoMBadge value={netSalesMoM} />
-                </div>
-                <span className='text-muted-foreground tabular-nums'>
-                  含剔税 {formatMoney(current.excludedTax, currency)}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-          )}
-
-          {/* KPI 2: 综合毛利与毛利率 */}
-          {widgets.kpis.grossProfit && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium text-muted-foreground'>
-                综合毛利与毛利率
-              </CardTitle>
-              <Percent className='h-4 w-4 text-muted-foreground' />
-            </CardHeader>
-            <CardContent>
-              <div className='flex items-baseline gap-2.5'>
-                <span className='text-2xl font-bold tracking-tight tabular-nums'>
-                  {formatMoney(current.grossProfit, currency)}
-                </span>
-                <Badge
-                  variant='secondary'
-                  className='text-xs font-semibold tabular-nums'
-                >
-                  {current.grossMargin.toFixed(1)}%
-                </Badge>
-              </div>
-              <div className='mt-2 flex items-center justify-between gap-2 text-xs'>
-                <div className='flex items-center gap-1.5'>
-                  <span className='text-muted-foreground'>
-                    较 {dataset.prevPeriod}
+                  <span className='text-muted-foreground/60'>·</span>
+                  <span>
+                    已剔税{' '}
+                    {formatConvertedMoney(current.excludedTax * fxRate, currency, {
+                      compact: true,
+                    })}
                   </span>
-                  <MoMBadge value={grossProfitMoM} />
-                </div>
-                <span className='text-muted-foreground tabular-nums'>
-                  毛利率 {grossMarginDiff >= 0 ? '+' : ''}
-                  {grossMarginDiff.toFixed(1)} pct
                 </span>
-              </div>
-            </CardContent>
-          </Card>
+              }
+            />
           )}
 
-          {/* KPI 3: 净利润与净利率 */}
+          {/* KPI 2: 综合毛利 */}
+          {widgets.kpis.grossProfit && (
+            <KpiStatCard
+              title='综合毛利'
+              tooltip={`综合毛利率 ${current.grossMargin.toFixed(1)}%，较 ${dataset.prevPeriod} ${grossMarginDiff >= 0 ? '+' : ''}${grossMarginDiff.toFixed(1)} pct（净销售额扣减采购成本与头程海运）`}
+              meta={`毛利率 ${current.grossMargin.toFixed(1)}%`}
+              value={formatMoney(current.grossProfit, currency)}
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums'>
+                  <span>较 {dataset.prevPeriod}</span>
+                  <MoMBadge value={grossProfitMoM} />
+                  <span className='text-muted-foreground/60'>·</span>
+                  <span>
+                    {grossMarginDiff >= 0 ? '+' : ''}
+                    {grossMarginDiff.toFixed(1)} pct
+                  </span>
+                </span>
+              }
+            />
+          )}
+
+          {/* KPI 3: 净利润 */}
           {widgets.kpis.netProfit && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <div className='flex items-center gap-1.5'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  净利润与净利率
-                </CardTitle>
+            <KpiStatCard
+              title='净利润'
+              infoSlot={
                 <MetricInfoBadge
                   metricId='metric_sku_net_profit'
                   currentValueDisplay={`${formatMoney(current.netProfit, currency)} (${current.netMargin.toFixed(1)}%)`}
                   contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（经营口径，不含总部管理/融资/所得税）`}
                 />
-              </div>
-              <TrendingUp className='h-4 w-4 text-emerald-500' />
-            </CardHeader>
-            <CardContent>
-              <div className='flex items-baseline gap-2.5'>
-                <span className='text-2xl font-bold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400'>
-                  {formatMoney(current.netProfit, currency)}
-                </span>
-                <Badge className='bg-emerald-600/15 text-xs font-semibold text-emerald-700 hover:bg-emerald-600/20 tabular-nums dark:text-emerald-400'>
-                  {current.netMargin.toFixed(1)}%
-                </Badge>
-              </div>
-              <div className='mt-2 flex items-center justify-between gap-2 text-xs'>
-                <div className='flex items-center gap-1.5'>
-                  <span className='text-muted-foreground'>
-                    较 {dataset.prevPeriod}
-                  </span>
+              }
+              meta={`净利率 ${current.netMargin.toFixed(1)}%`}
+              value={formatMoney(current.netProfit, currency)}
+              valueClassName={
+                current.netProfit < 0 ? 'text-destructive' : undefined
+              }
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums'>
+                  <span>较 {dataset.prevPeriod}</span>
                   <MoMBadge value={netProfitMoM} />
-                </div>
-                <span className='text-muted-foreground tabular-nums'>
-                  净利率 {netMarginDiff >= 0 ? '+' : ''}
-                  {netMarginDiff.toFixed(1)} pct
+                  <span className='text-muted-foreground/60'>·</span>
+                  <span>
+                    {netMarginDiff >= 0 ? '+' : ''}
+                    {netMarginDiff.toFixed(1)} pct
+                  </span>
                 </span>
-              </div>
-            </CardContent>
-          </Card>
+              }
+            />
           )}
 
-          {/* KPI 4: 期末未结应收账款 */}
+          {/* KPI 4: 期末未结应收 */}
           {widgets.kpis.ar && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <div className='flex items-center gap-1.5'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  期末未结应收账款
-                </CardTitle>
+            <KpiStatCard
+              title='期末未结应收'
+              infoSlot={
                 <MetricInfoBadge
                   metricId='metric_di_fob'
                   currentValueDisplay={formatMoney(current.ar, currency)}
                   contextNote={`当前页面筛选：${rangeOption.shortLabel} · ${activeScopeLabel} · 币种 ${currency}（含 DI FOB 提单离港确认应收与 Net 60 账期）`}
                 />
-              </div>
-              <Wallet className='h-4 w-4 text-muted-foreground' />
-            </CardHeader>
-            <CardContent>
-              <div className='text-2xl font-bold tracking-tight tabular-nums'>
-                {formatMoney(current.ar, currency)}
-              </div>
-              <div className='mt-2 flex items-center justify-between gap-2 text-xs'>
-                <div className='flex items-center gap-1.5'>
-                  <span className='text-muted-foreground'>
-                    较 {dataset.prevPeriod}
-                  </span>
+              }
+              meta={
+                diArShare !== null ? `DI 占 ${diArShare.toFixed(0)}%` : undefined
+              }
+              value={formatMoney(current.ar, currency)}
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums'>
+                  <span>较 {dataset.prevPeriod}</span>
                   <MoMBadge value={arMoM} invert />
-                </div>
-                <span className='text-muted-foreground tabular-nums'>
-                  {diArShare !== null
-                    ? `含 DI Net 60 占 ${diArShare.toFixed(0)}%`
-                    : selectedChannel
-                      ? selectedChannel.settlementTerm
-                      : dataset.modes[mode as ConcreteMode].settlementTerm}
+                  <span className='text-muted-foreground/60'>·</span>
+                  <span className='truncate'>
+                    {diArShare !== null
+                      ? '含 DI Net 60'
+                      : selectedChannel
+                        ? selectedChannel.settlementTerm
+                        : dataset.modes[mode as ConcreteMode].settlementTerm}
+                  </span>
                 </span>
-              </div>
-            </CardContent>
-          </Card>
+              }
+            />
           )}
 
-          {/* KPI 5 (可选): 平台综合净回款率 */}
+          {/* KPI 5 (可选): 平台净回款率 */}
           {widgets.kpis.payoutRate && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium text-muted-foreground'>
-                平台综合净回款率
-              </CardTitle>
-              <Coins className='h-4 w-4 text-muted-foreground' />
-            </CardHeader>
-            <CardContent>
-              <div className='text-2xl font-bold tracking-tight tabular-nums'>
-                {payoutRatePct.toFixed(1)}%
-              </div>
-              <div className='mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground'>
-                <span>扣除佣金/广告/尾程/预留金后</span>
-                <Link
-                  to={'/analytics/cashflow' as '/'}
-                  className='font-medium text-primary hover:underline'
-                >
-                  看回款拆解
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+            <KpiStatCard
+              title='平台净回款率'
+              tooltip='扣除平台佣金、广告、尾程与预留金后的综合净回款比例'
+              value={`${payoutRatePct.toFixed(1)}%`}
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap'>
+                  <span>扣佣/广/尾程后</span>
+                  <span className='text-muted-foreground/60'>·</span>
+                  <Link
+                    to={'/analytics/cashflow' as '/'}
+                    className='font-medium text-primary hover:underline'
+                  >
+                    看回款拆解
+                  </Link>
+                </span>
+              }
+            />
           )}
 
           {/* KPI 6 (可选): 全店 TACOS */}
           {widgets.kpis.tacos && (
-          <Card>
-            <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-              <CardTitle className='text-sm font-medium text-muted-foreground'>
-                全店广告占比 (TACOS)
-              </CardTitle>
-              <TrendingUp className='h-4 w-4 text-muted-foreground' />
-            </CardHeader>
-            <CardContent>
-              <div className='text-2xl font-bold tracking-tight tabular-nums'>
-                {tacosPct.toFixed(1)}%
-              </div>
-              <div className='mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground'>
-                <span className='tabular-nums'>
-                  广告投入 {formatMoney(current.ads, currency)}
+            <KpiStatCard
+              title='全店 TACOS'
+              tooltip='全渠道广告投入占财务净销售额的比例'
+              value={`${tacosPct.toFixed(1)}%`}
+              footer={
+                <span className='inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums'>
+                  <span>广告 {formatMoney(current.ads, currency)}</span>
+                  <span className='text-muted-foreground/60'>·</span>
+                  <Link
+                    to={'/analytics/sales-ads' as '/'}
+                    className='font-medium text-primary hover:underline'
+                  >
+                    看投流明细
+                  </Link>
                 </span>
-                <Link
-                  to={'/analytics/sales-ads' as '/'}
-                  className='font-medium text-primary hover:underline'
-                >
-                  看投流明细
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+              }
+            />
           )}
         </div>
 
@@ -1270,13 +1216,13 @@ export function Dashboard() {
                     {rangeOption.label} · 直观对比前台 GMV 规模与财务净收入、净利走势
                   </CardDescription>
                 </div>
-                <Badge variant='outline' className='text-xs font-normal'>
+                <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground tabular-nums'>
                   单位：{currency}
-                </Badge>
+                </span>
               </div>
             </CardHeader>
             <CardContent className='pt-2'>
-              <div className='h-[280px] w-full'>
+              <div className='h-[250px] w-full'>
                 <ResponsiveContainer width='100%' height='100%'>
                   <LineChart
                     data={trendData}
@@ -1343,27 +1289,39 @@ export function Dashboard() {
           </Card>
         )}
 
-        {/* 核心双图表区：四大模式对比柱状图 + 利润结构瀑布图 */}
-        {(widgets.charts.modeComparison || widgets.charts.waterfall) && (
-        <div className='grid gap-4 lg:grid-cols-12'>
-          {/* 图表 1：营收与净利润对比柱状图（支持切 按模式 / 按渠道） */}
-          {widgets.charts.modeComparison && (
-          <Card
-            className={
-              widgets.charts.waterfall
-                ? 'flex flex-col lg:col-span-6'
-                : 'flex flex-col lg:col-span-12'
-            }
-          >
+        {/* 次要对比图表收敛进同一张卡片的 L1 Tabs（模式与渠道对比 / 利润结构瀑布） */}
+        {(showComparison || showWaterfall) && (
+          <Card>
             <CardHeader className='pb-2'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <div>
-                  <div className='flex items-center gap-1.5'>
+              <div className='flex flex-wrap items-center justify-between gap-3'>
+                <div className='flex flex-wrap items-center gap-3'>
+                  {showComparison && showWaterfall ? (
+                    <Tabs
+                      value={effectiveSecondaryTab}
+                      onValueChange={(v) =>
+                        setSecondaryChartTab(v as 'comparison' | 'waterfall')
+                      }
+                    >
+                      <TabsList className='h-8'>
+                        <TabsTrigger value='comparison' className='px-3 text-xs'>
+                          模式与渠道对比
+                        </TabsTrigger>
+                        <TabsTrigger value='waterfall' className='px-3 text-xs'>
+                          利润结构瀑布
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  ) : (
                     <CardTitle className='text-base'>
-                      {compareBy === 'mode'
-                        ? '四大模式营收与净利润对比'
-                        : '各渠道平台营收与净利润对比'}
+                      {effectiveSecondaryTab === 'comparison'
+                        ? compareBy === 'mode'
+                          ? '四大模式营收与净利润对比'
+                          : '各渠道平台营收与净利润对比'
+                        : `利润结构瀑布拆解（${activeScopeLabel === '全渠道' ? '全渠道汇总' : activeScopeLabel}）`}
                     </CardTitle>
+                  )}
+
+                  {effectiveSecondaryTab === 'comparison' ? (
                     <Popover>
                       <PopoverTrigger asChild>
                         <Button
@@ -1371,7 +1329,7 @@ export function Dashboard() {
                           variant='ghost'
                           size='icon'
                           className='h-6 w-6 text-muted-foreground hover:text-foreground'
-                          aria-label='查看口径说明'
+                          aria-label='查看模式与渠道口径说明'
                         >
                           <HelpCircle className='h-3.5 w-3.5' />
                         </Button>
@@ -1405,140 +1363,7 @@ export function Dashboard() {
                         </div>
                       </PopoverContent>
                     </Popover>
-                  </div>
-                  <CardDescription className='mt-0.5'>
-                    {rangeOption.shortLabel} ·{' '}
-                    {compareBy === 'mode'
-                      ? '3P / DSV / DI / DTC 净销售额与最终净利润横向对比'
-                      : '按平台站点横向对比净销售额与最终净利润（单位：' + currency + '）'}
-                    {isProvisional ? '（2026-02 DSV 暂沿用 02-23 快照）' : ''}
-                  </CardDescription>
-                </div>
-                <Tabs
-                  value={compareBy}
-                  onValueChange={(v) => setCompareBy(v as 'mode' | 'channel')}
-                >
-                  <TabsList className='h-7'>
-                    <TabsTrigger value='mode' className='px-2 text-[11px]'>
-                      按模式
-                    </TabsTrigger>
-                    <TabsTrigger value='channel' className='px-2 text-[11px]'>
-                      按渠道
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </div>
-            </CardHeader>
-            <CardContent className='flex-1 pt-2'>
-              <div className='h-[320px] w-full'>
-                <ResponsiveContainer width='100%' height='100%'>
-                  <BarChart
-                    data={activeComparisonData}
-                    margin={{ top: 12, right: 12, left: 4, bottom: 4 }}
-                    barGap={6}
-                  >
-                    <CartesianGrid
-                      strokeDasharray='3 3'
-                      vertical={false}
-                      className='stroke-border/60'
-                    />
-                    <XAxis
-                      dataKey={compareBy === 'mode' ? 'mode' : 'label'}
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={compareBy === 'mode' ? 12 : 11}
-                      interval={0}
-                      angle={compareBy === 'channel' && activeComparisonData.length > 5 ? -18 : 0}
-                      textAnchor={compareBy === 'channel' && activeComparisonData.length > 5 ? 'end' : 'middle'}
-                      height={compareBy === 'channel' && activeComparisonData.length > 5 ? 44 : 28}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={11}
-                      width={62}
-                      tickFormatter={(v: number) =>
-                        formatConvertedMoney(v, currency, { compact: true })
-                      }
-                    />
-                    <RechartsTooltip
-                      cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
-                      content={<ModeComparisonTooltip currency={currency} />}
-                    />
-                    <Legend
-                      wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
-                    />
-                    <Bar
-                      dataKey='netSales'
-                      name='净销售额'
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={compareBy === 'mode' ? 38 : 26}
-                    >
-                      {activeComparisonData.map((entry) => {
-                        const active =
-                          compareBy === 'mode'
-                            ? mode === 'ALL' || mode === entry.mode
-                            : channelId === 'ALL'
-                              ? mode === 'ALL' || mode === entry.mode
-                              : channelId === entry.key
-                        return (
-                          <Cell
-                            key={`sales-${entry.key}`}
-                            fill='#3b82f6'
-                            fillOpacity={active ? 0.9 : 0.25}
-                          />
-                        )
-                      })}
-                    </Bar>
-                    <Bar
-                      dataKey='netProfit'
-                      name='净利润'
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={compareBy === 'mode' ? 38 : 26}
-                    >
-                      {activeComparisonData.map((entry) => {
-                        const active =
-                          compareBy === 'mode'
-                            ? mode === 'ALL' || mode === entry.mode
-                            : channelId === 'ALL'
-                              ? mode === 'ALL' || mode === entry.mode
-                              : channelId === entry.key
-                        return (
-                          <Cell
-                            key={`profit-${entry.key}`}
-                            fill='#10b981'
-                            fillOpacity={active ? 0.95 : 0.25}
-                          />
-                        )
-                      })}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-          )}
-
-          {/* 图表 2：利润结构瀑布图 */}
-          {widgets.charts.waterfall && (
-          <Card
-            className={
-              widgets.charts.modeComparison
-                ? 'flex flex-col lg:col-span-6'
-                : 'flex flex-col lg:col-span-12'
-            }
-          >
-            <CardHeader className='pb-2'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <div>
-                  <div className='flex items-center gap-1.5'>
-                    <CardTitle className='text-base'>
-                      利润结构瀑布拆解（
-                      {activeScopeLabel === '全渠道'
-                        ? '全渠道汇总'
-                        : activeScopeLabel}
-                      ）
-                    </CardTitle>
+                  ) : (
                     <Popover>
                       <PopoverTrigger asChild>
                         <Button
@@ -1580,86 +1405,210 @@ export function Dashboard() {
                         </div>
                       </PopoverContent>
                     </Popover>
-                  </div>
-                  <CardDescription className='mt-0.5'>
-                    {rangeOption.shortLabel} · 净销售额逐级扣减采购、头程与全链路费用至最终净利润
-                  </CardDescription>
+                  )}
                 </div>
-                <Badge
-                  variant='outline'
-                  className='border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-700 tabular-nums dark:text-emerald-400'
-                >
-                  净利率 {current.netMargin.toFixed(1)}%
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className='flex-1 pt-2'>
-              <div className='h-[320px] w-full'>
-                <ResponsiveContainer width='100%' height='100%'>
-                  <BarChart
-                    data={waterfallData}
-                    margin={{ top: 12, right: 12, left: 4, bottom: 4 }}
+
+                {effectiveSecondaryTab === 'comparison' ? (
+                  <Tabs
+                    value={compareBy}
+                    onValueChange={(v) => setCompareBy(v as 'mode' | 'channel')}
                   >
-                    <CartesianGrid
-                      strokeDasharray='3 3'
-                      vertical={false}
-                      className='stroke-border/60'
-                    />
-                    <XAxis
-                      dataKey='shortName'
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={11}
-                      interval={0}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={11}
-                      width={62}
-                      tickFormatter={(v: number) =>
-                        formatConvertedMoney(v, currency, { compact: true })
-                      }
-                    />
-                    <RechartsTooltip
-                      cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
-                      content={<WaterfallTooltip currency={currency} />}
-                    />
-                    <Bar
-                      dataKey='base'
-                      stackId='waterfall'
-                      fill='transparent'
-                      isAnimationActive={false}
-                    />
-                    <Bar
-                      dataKey='delta'
-                      stackId='waterfall'
-                      radius={[4, 4, 4, 4]}
-                      maxBarSize={38}
-                    >
-                      {waterfallData.map((step) => {
-                        const color =
-                          step.type === 'start'
-                            ? '#3b82f6'
-                            : step.type === 'end'
-                              ? '#10b981'
-                              : '#f43f5e'
-                        return (
-                          <Cell
-                            key={`wf-${step.shortName}`}
-                            fill={color}
-                            fillOpacity={step.delta === 0 ? 0.2 : 0.88}
-                          />
-                        )
-                      })}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                    <TabsList className='h-7'>
+                      <TabsTrigger value='mode' className='px-2.5 text-[11px]'>
+                        按模式
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value='channel'
+                        className='px-2.5 text-[11px]'
+                      >
+                        按渠道
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                ) : (
+                  <span className='rounded bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground tabular-nums'>
+                    净利率 {current.netMargin.toFixed(1)}%
+                  </span>
+                )}
               </div>
+              <CardDescription className='mt-1'>
+                {effectiveSecondaryTab === 'comparison'
+                  ? `${rangeOption.shortLabel} · ${
+                      compareBy === 'mode'
+                        ? '3P / DSV / DI / DTC 净销售额与最终净利润横向对比'
+                        : `按平台站点横向对比净销售额与最终净利润（单位：${currency}）`
+                    }${isProvisional ? '（2026-02 DSV 暂沿用 02-23 快照）' : ''}`
+                  : `${rangeOption.shortLabel} · ${activeScopeLabel}净销售额逐级扣减采购、头程与全链路费用至最终净利润`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className='pt-2'>
+              {effectiveSecondaryTab === 'comparison' ? (
+                <div className='h-[290px] w-full'>
+                  <ResponsiveContainer width='100%' height='100%'>
+                    <BarChart
+                      data={activeComparisonData}
+                      margin={{ top: 12, right: 12, left: 4, bottom: 4 }}
+                      barGap={6}
+                    >
+                      <CartesianGrid
+                        strokeDasharray='3 3'
+                        vertical={false}
+                        className='stroke-border/60'
+                      />
+                      <XAxis
+                        dataKey={compareBy === 'mode' ? 'mode' : 'label'}
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={compareBy === 'mode' ? 12 : 11}
+                        interval={0}
+                        angle={
+                          compareBy === 'channel' &&
+                          activeComparisonData.length > 5
+                            ? -18
+                            : 0
+                        }
+                        textAnchor={
+                          compareBy === 'channel' &&
+                          activeComparisonData.length > 5
+                            ? 'end'
+                            : 'middle'
+                        }
+                        height={
+                          compareBy === 'channel' &&
+                          activeComparisonData.length > 5
+                            ? 44
+                            : 28
+                        }
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={11}
+                        width={62}
+                        tickFormatter={(v: number) =>
+                          formatConvertedMoney(v, currency, { compact: true })
+                        }
+                      />
+                      <RechartsTooltip
+                        cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
+                        content={<ModeComparisonTooltip currency={currency} />}
+                      />
+                      <Legend
+                        wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                      />
+                      <Bar
+                        dataKey='netSales'
+                        name='净销售额'
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={compareBy === 'mode' ? 38 : 26}
+                      >
+                        {activeComparisonData.map((entry) => {
+                          const active =
+                            compareBy === 'mode'
+                              ? mode === 'ALL' || mode === entry.mode
+                              : channelId === 'ALL'
+                                ? mode === 'ALL' || mode === entry.mode
+                                : channelId === entry.key
+                          return (
+                            <Cell
+                              key={`sales-${entry.key}`}
+                              fill='#3b82f6'
+                              fillOpacity={active ? 0.9 : 0.25}
+                            />
+                          )
+                        })}
+                      </Bar>
+                      <Bar
+                        dataKey='netProfit'
+                        name='净利润'
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={compareBy === 'mode' ? 38 : 26}
+                      >
+                        {activeComparisonData.map((entry) => {
+                          const active =
+                            compareBy === 'mode'
+                              ? mode === 'ALL' || mode === entry.mode
+                              : channelId === 'ALL'
+                                ? mode === 'ALL' || mode === entry.mode
+                                : channelId === entry.key
+                          return (
+                            <Cell
+                              key={`profit-${entry.key}`}
+                              fill='#10b981'
+                              fillOpacity={active ? 0.95 : 0.25}
+                            />
+                          )
+                        })}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className='h-[290px] w-full'>
+                  <ResponsiveContainer width='100%' height='100%'>
+                    <BarChart
+                      data={waterfallData}
+                      margin={{ top: 12, right: 12, left: 4, bottom: 4 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray='3 3'
+                        vertical={false}
+                        className='stroke-border/60'
+                      />
+                      <XAxis
+                        dataKey='shortName'
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={11}
+                        interval={0}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        fontSize={11}
+                        width={62}
+                        tickFormatter={(v: number) =>
+                          formatConvertedMoney(v, currency, { compact: true })
+                        }
+                      />
+                      <RechartsTooltip
+                        cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
+                        content={<WaterfallTooltip currency={currency} />}
+                      />
+                      <Bar
+                        dataKey='base'
+                        stackId='waterfall'
+                        fill='transparent'
+                        isAnimationActive={false}
+                      />
+                      <Bar
+                        dataKey='delta'
+                        stackId='waterfall'
+                        radius={[4, 4, 4, 4]}
+                        maxBarSize={38}
+                      >
+                        {waterfallData.map((step) => {
+                          const color =
+                            step.type === 'start'
+                              ? '#3b82f6'
+                              : step.type === 'end'
+                                ? '#10b981'
+                                : '#f43f5e'
+                          return (
+                            <Cell
+                              key={`wf-${step.shortName}`}
+                              fill={color}
+                              fillOpacity={step.delta === 0 ? 0.2 : 0.88}
+                            />
+                          )
+                        })}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </CardContent>
           </Card>
-          )}
-        </div>
         )}
       </Main>
     </>

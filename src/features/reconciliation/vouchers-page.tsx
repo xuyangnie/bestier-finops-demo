@@ -3,15 +3,21 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   Building2,
   CalendarCheck2,
-  ClipboardCheck,
   FileSpreadsheet,
   GitCompareArrows,
+  HelpCircle,
   Layers,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -774,63 +780,91 @@ export function VouchersPage() {
 
       <Main className='flex flex-1 flex-col gap-5'>
         {/* Top-Level Page Header with Ledger Context, Date Controls & Month-End Entry */}
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <div className='flex flex-wrap items-center gap-2.5'>
-            <h1 className='text-2xl font-bold tracking-tight'>凭证中心</h1>
-            <Badge
-              variant='outline'
-              className='gap-1.5 font-normal text-muted-foreground'
-            >
-              <Building2 className='h-3.5 w-3.5 text-primary' />
-              {CURRENT_LEDGER_CONTEXT.entity} · 美国电商主账套 (USD)
-            </Badge>
-            <ReconDatePicker
-              selectedDate={selectedDate}
-              onSelectDate={(d) => {
-                if (d) setSelectedDate(d)
-              }}
-              allowClear={false}
-              allLabel='2026-02-18'
-              presets={DEMO_VOUCHER_DATES.map((item) => ({
-                label: item.label,
-                date: item.date,
-              }))}
-            />
-          </div>
-
-          <div className='flex items-center gap-2'>
-            <Button
-              type='button'
-              variant='outline'
-              size='sm'
-              className='gap-1.5'
-              onClick={() => setMonthEndOpen(true)}
-            >
-              <CalendarCheck2 className='h-4 w-4 text-primary' />
-              月结检查
-              {monthEndIssueCategories > 0 && (
-                <Badge
-                  variant='outline'
-                  className='ml-0.5 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-700 tabular-nums dark:text-amber-300'
+        <TooltipProvider delayDuration={150}>
+          <div className='flex flex-wrap items-center justify-between gap-3'>
+            <div className='flex flex-wrap items-center gap-2.5'>
+              <h1 className='text-2xl font-bold tracking-tight'>凭证中心</h1>
+              <span className='inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
+                <Building2 className='h-3.5 w-3.5 shrink-0' />
+                {CURRENT_LEDGER_CONTEXT.entity} · 美国电商主账套 (USD)
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='icon'
+                    className='h-7 w-7 text-muted-foreground hover:text-foreground'
+                    aria-label='口径与接口说明'
+                  >
+                    <HelpCircle className='h-4 w-4' />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent
+                  side='bottom'
+                  align='start'
+                  className='max-w-xs space-y-1.5 p-3 text-xs leading-relaxed'
                 >
-                  {monthEndIssueCategories} 项待核
-                </Badge>
-              )}
-            </Button>
-            <BusinessFlowMoreButton
-              flowId='vouchers'
-              currentNodeId={
-                monthEndOpen
-                  ? 'vch-monthend'
-                  : activeTab === 'workbench'
-                    ? 'vch-draft'
-                    : activeTab === 'ledger'
-                      ? 'vch-review'
-                      : 'vch-adjust'
-              }
-            />
+                  <div className='font-medium text-foreground'>
+                    账套与制证口径说明
+                  </div>
+                  <p className='text-muted-foreground'>
+                    主体与账套：{CURRENT_LEDGER_CONTEXT.entity} ·{' '}
+                    {CURRENT_LEDGER_CONTEXT.ledgerBook}（会计期间{' '}
+                    {CURRENT_LEDGER_CONTEXT.period}）。
+                  </p>
+                  <p className='text-muted-foreground'>
+                    平台审核与财务 ERP
+                    异步记账严格分离，正式记账以财务核验字号为准；长短款独立分向追踪，严禁相互抵消。
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+              <ReconDatePicker
+                selectedDate={selectedDate}
+                onSelectDate={(d) => {
+                  if (d) setSelectedDate(d)
+                }}
+                allowClear={false}
+                allLabel='2026-02-18'
+                presets={DEMO_VOUCHER_DATES.map((item) => ({
+                  label: item.label,
+                  date: item.date,
+                }))}
+              />
+            </div>
+
+            <div className='flex items-center gap-2'>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='gap-2'
+                onClick={() => setMonthEndOpen(true)}
+              >
+                <CalendarCheck2 className='h-4 w-4 text-muted-foreground' />
+                月结检查
+                {monthEndIssueCategories > 0 && (
+                  <StatusDot
+                    tone='warning'
+                    label={`${monthEndIssueCategories} 项待核`}
+                  />
+                )}
+              </Button>
+              <BusinessFlowMoreButton
+                flowId='vouchers'
+                currentNodeId={
+                  monthEndOpen
+                    ? 'vch-monthend'
+                    : activeTab === 'workbench'
+                      ? 'vch-draft'
+                      : activeTab === 'ledger'
+                        ? 'vch-review'
+                        : 'vch-adjust'
+                }
+              />
+            </div>
           </div>
-        </div>
+        </TooltipProvider>
 
         {/* 3 Core Tabs: Workbench | Ledger | Adjustments */}
         <Tabs
@@ -844,45 +878,28 @@ export function VouchersPage() {
                 <Layers className='h-3.5 w-3.5' />
                 制证工作台
                 {pendingWorkbenchCount > 0 && (
-                  <Badge
-                    variant='secondary'
-                    className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
-                  >
+                  <span className='ml-0.5 rounded bg-muted px-1.5 py-0.2 text-[11px] text-muted-foreground tabular-nums'>
                     {pendingWorkbenchCount}
-                  </Badge>
+                  </span>
                 )}
               </TabsTrigger>
               <TabsTrigger value='ledger' className='gap-1.5'>
                 <FileSpreadsheet className='h-3.5 w-3.5' />
                 凭证台账
-                <Badge
-                  variant='secondary'
-                  className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
-                >
+                <span className='ml-0.5 rounded bg-muted px-1.5 py-0.2 text-[11px] text-muted-foreground tabular-nums'>
                   {vouchers.length}
-                </Badge>
+                </span>
               </TabsTrigger>
               <TabsTrigger value='adjustments' className='gap-1.5'>
                 <GitCompareArrows className='h-3.5 w-3.5' />
                 调整与冲销
                 {openAdjustmentsCount > 0 && (
-                  <Badge
-                    variant='secondary'
-                    className='ml-0.5 h-5 px-1.5 text-[11px] tabular-nums'
-                  >
+                  <span className='ml-0.5 rounded bg-muted px-1.5 py-0.2 text-[11px] text-muted-foreground tabular-nums'>
                     {openAdjustmentsCount}
-                  </Badge>
+                  </span>
                 )}
               </TabsTrigger>
             </TabsList>
-
-            <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-              <ClipboardCheck className='h-3.5 w-3.5 text-emerald-600' />
-              <span>
-                口径：{CURRENT_LEDGER_CONTEXT.erpName} · 平台审核与 ERP
-                记账分离，长短款严禁抵消
-              </span>
-            </div>
           </div>
 
           <TabsContent value='workbench' className='mt-0'>

@@ -49,6 +49,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot, type StatusDotTone } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -71,7 +72,7 @@ import {
   formatCellDisplay,
   getTemplateLabel,
 } from '@/features/config-center/dmn-decisions-data'
-import { formatUsd, getChannelBadgeClass } from '../utils'
+import { formatUsd } from '../utils'
 import {
   type DemoAsOfDate,
   type ItemVoucherJudgment,
@@ -110,32 +111,36 @@ export interface VoucherWorkbenchProps {
 type WorkbenchColKey =
   | 'bizDate'
   | 'channel'
-  | 'channelMode'
   | 'bizType'
   | 'sourceCount'
   | 'amountUsd'
   | 'checkProgress'
+  | 'batchNo'
+  | 'channelMode'
+  | 'ruleVersion'
   | 'checkSummary'
 
 const COL_LABELS: Record<WorkbenchColKey, string> = {
   bizDate: '业务日期',
   channel: '渠道',
-  channelMode: '模式',
   bizType: '业务类型',
   sourceCount: '来源笔数',
   amountUsd: '原币金额',
-  checkProgress: '制证检查',
+  checkProgress: '可制证状态',
+  batchNo: '批次号',
+  channelMode: '模式',
+  ruleVersion: '规则版本',
   checkSummary: '说明',
 }
 
-function getJudgmentBadgeClass(judgment: ItemVoucherJudgment): string {
+function getJudgmentTone(judgment: ItemVoucherJudgment): StatusDotTone {
   switch (judgment) {
     case '正常制证':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '差异制证':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
     case '待核实':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
   }
 }
 
@@ -168,12 +173,14 @@ export function VoucherWorkbench({
   >({
     bizDate: true,
     channel: true,
-    channelMode: true,
     bizType: true,
     sourceCount: true,
     amountUsd: true,
     checkProgress: true,
-    checkSummary: true,
+    batchNo: false,
+    channelMode: false,
+    ruleVersion: false,
+    checkSummary: false,
   })
 
   const navigate = useNavigate()
@@ -380,17 +387,38 @@ export function VoucherWorkbench({
     return parts.join(' · ')
   }
 
-  const getCheckBadgeStyle = (stats: ReturnType<typeof getBatchStats>) => {
+  const getCheckStatusTone = (
+    stats: ReturnType<typeof getBatchStats>
+  ): StatusDotTone => {
     if (stats.remainingEligible === 0 && stats.generatedCount === 0) {
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
     }
     if (stats.generatedCount === stats.total) {
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     }
     if (stats.remainingDiff > 0 || stats.pendingVerify > 0) {
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
     }
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+    return 'success'
+  }
+
+  const formatCompactCheckLabel = (stats: ReturnType<typeof getBatchStats>) => {
+    if (stats.remainingEligible === 0 && stats.generatedCount === 0) {
+      return `待核实 (${stats.pendingVerify}/${stats.total})`
+    }
+    if (stats.generatedCount === stats.total) {
+      return `已生成 (${stats.generatedCount}/${stats.total})`
+    }
+    if (stats.generatedCount > 0) {
+      return `已生成 ${stats.generatedCount}/${stats.total}`
+    }
+    if (stats.remainingDiff > 0) {
+      return `可制证 ${stats.remainingEligible}/${stats.total} · 含差异`
+    }
+    if (stats.pendingVerify > 0) {
+      return `可制证 ${stats.remainingEligible}/${stats.total} · 待核实`
+    }
+    return `可制证 (${stats.remainingEligible}/${stats.total})`
   }
 
   const filteredBatches = useMemo(() => {
@@ -490,12 +518,7 @@ export function VoucherWorkbench({
                 <TableCell colSpan={4} className='font-semibold'>
                   <div className='flex items-center gap-2'>
                     <span>合计</span>
-                    <Badge
-                      variant='outline'
-                      className='border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-                    >
-                      借贷平衡（差额 $0.00）
-                    </Badge>
+                    <StatusDot tone='success' label='借贷平衡（差额 $0.00）' />
                   </div>
                 </TableCell>
                 <TableCell className='text-right font-mono font-bold tabular-nums'>
@@ -580,25 +603,46 @@ export function VoucherWorkbench({
           </DropdownMenu>
         </div>
 
-        {/* Atomic Single-Line Table */}
+        {/* 7-Column Default Table (0 horizontal overflow at 1440px, no sticky overlay) */}
         <div className='rounded-md border bg-card'>
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>批次号</TableHead>
-                {visibleCols.bizDate && <TableHead>业务日期</TableHead>}
-                {visibleCols.channel && <TableHead>渠道</TableHead>}
-                {visibleCols.channelMode && <TableHead>模式</TableHead>}
-                {visibleCols.bizType && <TableHead>业务类型</TableHead>}
+              <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                {visibleCols.bizDate && (
+                  <TableHead className='whitespace-nowrap'>业务日期</TableHead>
+                )}
+                {visibleCols.batchNo && (
+                  <TableHead className='whitespace-nowrap'>批次号</TableHead>
+                )}
+                {visibleCols.channel && (
+                  <TableHead className='whitespace-nowrap'>渠道</TableHead>
+                )}
+                {visibleCols.channelMode && (
+                  <TableHead className='whitespace-nowrap'>模式</TableHead>
+                )}
+                {visibleCols.bizType && (
+                  <TableHead className='whitespace-nowrap'>业务类型</TableHead>
+                )}
                 {visibleCols.sourceCount && (
-                  <TableHead className='text-right'>来源笔数</TableHead>
+                  <TableHead className='whitespace-nowrap text-right'>
+                    来源笔数
+                  </TableHead>
                 )}
                 {visibleCols.amountUsd && (
-                  <TableHead className='text-right'>原币金额 (USD)</TableHead>
+                  <TableHead className='whitespace-nowrap text-right'>
+                    原币金额 (USD)
+                  </TableHead>
                 )}
-                {visibleCols.checkProgress && <TableHead>制证检查</TableHead>}
-                {visibleCols.checkSummary && <TableHead>说明</TableHead>}
-                <TableHead className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
+                {visibleCols.checkProgress && (
+                  <TableHead className='whitespace-nowrap'>可制证状态</TableHead>
+                )}
+                {visibleCols.ruleVersion && (
+                  <TableHead className='whitespace-nowrap'>规则版本</TableHead>
+                )}
+                {visibleCols.checkSummary && (
+                  <TableHead className='whitespace-nowrap'>说明</TableHead>
+                )}
+                <TableHead className='w-[64px] whitespace-nowrap text-right'>
                   操作
                 </TableHead>
               </TableRow>
@@ -618,52 +662,78 @@ export function VoucherWorkbench({
                     className='cursor-pointer hover:bg-muted/50'
                     onClick={() => handleOpenBatch(batch)}
                   >
-                    <TableCell className='font-mono text-sm font-medium'>
-                      {batch.batchNo}
-                    </TableCell>
                     {visibleCols.bizDate && (
-                      <TableCell className='text-sm text-muted-foreground tabular-nums'>
+                      <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums'>
                         {batch.bizDate}
                       </TableCell>
                     )}
+                    {visibleCols.batchNo && (
+                      <TableCell className='whitespace-nowrap font-mono text-xs font-medium'>
+                        {batch.batchNo}
+                      </TableCell>
+                    )}
                     {visibleCols.channel && (
-                      <TableCell className='text-sm'>{batch.channel}</TableCell>
+                      <TableCell className='whitespace-nowrap text-sm'>
+                        {batch.channel}
+                      </TableCell>
                     )}
                     {visibleCols.channelMode && (
-                      <TableCell>
-                        <Badge
-                          variant='outline'
-                          className={`text-[11px] ${getChannelBadgeClass(batch.channelMode)}`}
-                        >
+                      <TableCell className='whitespace-nowrap'>
+                        <span className='rounded bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground'>
                           {batch.channelMode}
-                        </Badge>
+                        </span>
                       </TableCell>
                     )}
                     {visibleCols.bizType && (
-                      <TableCell className='text-sm'>{batch.bizType}</TableCell>
+                      <TableCell className='whitespace-nowrap text-sm'>
+                        {batch.bizType}
+                      </TableCell>
                     )}
                     {visibleCols.sourceCount && (
-                      <TableCell className='text-right font-mono text-sm tabular-nums'>
+                      <TableCell className='whitespace-nowrap text-right font-mono text-sm tabular-nums'>
                         {batch.sourceCount}
                       </TableCell>
                     )}
                     {visibleCols.amountUsd && (
-                      <TableCell className='text-right font-mono text-sm font-medium tabular-nums'>
+                      <TableCell className='whitespace-nowrap text-right font-mono text-sm font-medium tabular-nums'>
                         {formatUsd(batch.amountUsd)}
                       </TableCell>
                     )}
                     {visibleCols.checkProgress && (
-                      <TableCell>
-                        <Badge
-                          variant='outline'
-                          className={`tabular-nums ${getCheckBadgeStyle(stats)}`}
-                        >
-                          {formatCheckLabel(stats)}
-                        </Badge>
+                      <TableCell className='whitespace-nowrap'>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className='inline-flex cursor-default'>
+                              <StatusDot
+                                tone={getCheckStatusTone(stats)}
+                                label={formatCompactCheckLabel(stats)}
+                              />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent
+                            side='top'
+                            className='max-w-sm space-y-1 text-xs leading-relaxed'
+                          >
+                            <div className='font-medium'>
+                              {formatCheckLabel(stats)}
+                            </div>
+                            <div className='text-muted-foreground'>
+                              {batch.checkSummary}
+                            </div>
+                            <div className='font-mono text-[11px] text-muted-foreground'>
+                              批次：{batch.batchNo} · 规则：{batch.ruleVersion}
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                    )}
+                    {visibleCols.ruleVersion && (
+                      <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                        {batch.ruleVersion}
                       </TableCell>
                     )}
                     {visibleCols.checkSummary && (
-                      <TableCell className='max-w-[240px]'>
+                      <TableCell className='max-w-[200px]'>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span className='block truncate text-xs text-muted-foreground'>
@@ -677,7 +747,7 @@ export function VoucherWorkbench({
                       </TableCell>
                     )}
                     <TableCell
-                      className='sticky right-0 bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
+                      className='w-[64px] whitespace-nowrap text-right'
                       onClick={(e) => e.stopPropagation()}
                     >
                       <DropdownMenu>
@@ -780,10 +850,7 @@ export function VoucherWorkbench({
             if (!open) setSelectedBatchId(null)
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedBatch && (() => {
               const stats = getBatchStats(selectedBatch)
               const existingVoucherId =
@@ -819,27 +886,20 @@ export function VoucherWorkbench({
                 return (
                   <>
                     <SheetHeader className='border-b px-6 py-4 pe-12'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <Badge variant='outline' className='font-mono'>
+                      <div className='flex flex-wrap items-center gap-2.5'>
+                        <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                           {selectedBatch.batchNo}
-                        </Badge>
-                        <Badge
-                          variant='outline'
-                          className={getChannelBadgeClass(
-                            selectedBatch.channelMode
-                          )}
-                        >
+                        </span>
+                        <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
                           {selectedBatch.channel} · {selectedBatch.channelMode}
-                        </Badge>
-                        <Badge
-                          variant='outline'
-                          className={`tabular-nums ${getCheckBadgeStyle(stats)}`}
-                        >
-                          {formatCheckLabel(stats)}
-                        </Badge>
+                        </span>
+                        <StatusDot
+                          tone={getCheckStatusTone(stats)}
+                          label={formatCheckLabel(stats)}
+                        />
                       </div>
                       <SheetTitle className='mt-1 text-lg'>
-                        退款批次明细与制证判断（两笔各 $40 · 缺失原单对照演示）
+                        退款批次明细与制证判断（两笔各 $40 · 缺失原单对照）
                       </SheetTitle>
                       <SheetDescription>
                         {selectedBatch.entity} · {selectedBatch.ledgerBook} ·
@@ -1047,14 +1107,10 @@ export function VoucherWorkbench({
                                       </Tooltip>
                                     </TableCell>
                                     <TableCell>
-                                      <Badge
-                                        variant='outline'
-                                        className={getJudgmentBadgeClass(
-                                          item.judgment
-                                        )}
-                                      >
-                                        {item.judgment}
-                                      </Badge>
+                                      <StatusDot
+                                        tone={getJudgmentTone(item.judgment)}
+                                        label={item.judgment}
+                                      />
                                     </TableCell>
                                     <TableCell className='text-right'>
                                       <div className='flex items-center justify-end gap-1.5'>
@@ -1302,24 +1358,17 @@ export function VoucherWorkbench({
               return (
                 <>
                   <SheetHeader className='border-b px-6 py-4 pe-12'>
-                    <div className='flex flex-wrap items-center gap-2'>
-                      <Badge variant='outline' className='font-mono'>
+                    <div className='flex flex-wrap items-center gap-2.5'>
+                      <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                         {selectedBatch.batchNo}
-                      </Badge>
-                      <Badge
-                        variant='outline'
-                        className={getChannelBadgeClass(
-                          selectedBatch.channelMode
-                        )}
-                      >
+                      </span>
+                      <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
                         {selectedBatch.channel} · {selectedBatch.channelMode}
-                      </Badge>
-                      <Badge
-                        variant='outline'
-                        className={`tabular-nums ${getCheckBadgeStyle(stats)}`}
-                      >
-                        {formatCheckLabel(stats)}
-                      </Badge>
+                      </span>
+                      <StatusDot
+                        tone={getCheckStatusTone(stats)}
+                        label={formatCheckLabel(stats)}
+                      />
                     </div>
                     <SheetTitle className='mt-1 text-lg'>
                       {selectedBatch.diffDetail
@@ -1561,24 +1610,19 @@ export function VoucherWorkbench({
 
         {/* 75vw Read-Only DMN Hit Detail Sheet for REF-B */}
         <Sheet open={dmnExplainOpen} onOpenChange={setDmnExplainOpen}>
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             <SheetHeader className='border-b px-6 py-4 pe-12'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <Badge variant='outline' className='font-mono text-xs'>
+              <div className='flex flex-wrap items-center gap-2.5'>
+                <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                   REF-B · $40.00
-                </Badge>
-                <Badge variant='outline' className='font-mono text-xs'>
+                </span>
+                <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                   {refundDmnDecision.id}
-                </Badge>
-                <Badge
-                  variant='outline'
-                  className='border-sky-500/30 bg-sky-500/10 text-xs text-sky-700 dark:text-sky-300'
-                >
-                  执行版本 {refundDmnDecision.publishedVersion.version} · 只读
-                </Badge>
+                </span>
+                <StatusDot
+                  tone='info'
+                  label={`执行版本 ${refundDmnDecision.publishedVersion.version} · 只读`}
+                />
               </div>
               <SheetTitle className='mt-1 text-lg'>
                 为何这样处理 · DMN 业务决策命中详情
@@ -1594,25 +1638,18 @@ export function VoucherWorkbench({
                 {/* Summary Result Banner */}
                 <div className='rounded-lg border bg-muted/20 p-4'>
                   <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div className='flex flex-wrap items-center gap-2'>
-                      <Badge variant='outline' className='font-mono text-xs'>
+                    <div className='flex flex-wrap items-center gap-2.5'>
+                      <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                         命中行：{refBDmnResult.matchedRuleId ?? '拦截'}
-                      </Badge>
-                      <Badge
-                        variant='outline'
-                        className={getJudgmentBadgeClass(
-                          refBDmnResult.judgment
-                        )}
-                      >
-                        {refBDmnResult.judgment}
-                      </Badge>
+                      </span>
+                      <StatusDot
+                        tone={getJudgmentTone(refBDmnResult.judgment)}
+                        label={refBDmnResult.judgment}
+                      />
                       {refBDmnResult.templateId && (
-                        <Badge
-                          variant='outline'
-                          className='font-mono text-xs text-foreground'
-                        >
+                        <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
                           模板：{refBDmnResult.templateId}
-                        </Badge>
+                        </span>
                       )}
                     </div>
                     <span className='text-xs text-muted-foreground'>
@@ -1745,14 +1782,10 @@ export function VoucherWorkbench({
                                   </TableCell>
                                 ))}
                                 <TableCell>
-                                  <Badge
-                                    variant='outline'
-                                    className={`text-[11px] ${getJudgmentBadgeClass(
-                                      rule.outputs.judgment
-                                    )}`}
-                                  >
-                                    {rule.outputs.judgment}
-                                  </Badge>
+                                  <StatusDot
+                                    tone={getJudgmentTone(rule.outputs.judgment)}
+                                    label={rule.outputs.judgment}
+                                  />
                                 </TableCell>
                                 <TableCell className='font-mono text-xs text-muted-foreground'>
                                   {rule.outputs.templateId ?? 'null'}

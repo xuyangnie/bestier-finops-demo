@@ -23,7 +23,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -38,7 +37,6 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
-  type ChannelMode,
   type ComputedSkuProfitRow,
   type Currency,
   DRILLDOWN_CASES,
@@ -51,13 +49,6 @@ interface DrilldownSheetProps {
   selectedRow: ComputedSkuProfitRow | null
   initialCaseId: string
   currency: Currency
-}
-
-const CHANNEL_BADGE_STYLE: Record<ChannelMode, string> = {
-  '3P': 'bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-400',
-  DSV: 'bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-400',
-  DI: 'bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-400',
-  DTC: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
 }
 
 const CASE_SWITCHER_LIST = [
@@ -115,19 +106,13 @@ export function DrilldownSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-      >
+      <SheetContent side='right' size='l2'>
         {/* 抽屉顶部标题区 */}
         <SheetHeader className='border-b px-6 py-4 pe-12'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Badge
-              variant='outline'
-              className={CHANNEL_BADGE_STYLE[auditCase.channelMode]}
-            >
+            <span className='rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground'>
               {auditCase.channelMode}
-            </Badge>
+            </span>
             <SheetTitle className='text-lg font-semibold tracking-tight'>
               单据穿透复算 · {auditCase.caseId}
             </SheetTitle>
@@ -755,16 +740,6 @@ export function DrilldownSheet({
             </div>
           </div>
         </div>
-
-        <SheetFooter className='border-t px-6 py-4'>
-          <Button
-            type='button'
-            variant='outline'
-            onClick={() => onOpenChange(false)}
-          >
-            关闭
-          </Button>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

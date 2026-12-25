@@ -1,6 +1,11 @@
 import z from 'zod'
 import { createFileRoute } from '@tanstack/react-router'
-import { Badge } from '@/components/ui/badge'
+import { HelpCircle } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -37,26 +42,26 @@ function DataGovernanceRelationsPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>
-                跨系统单据关系图
-              </h1>
-              <Badge variant='secondary' className='font-mono text-xs'>
-                Graph · 只读查询
-              </Badge>
-              <Badge
-                variant='outline'
-                className='border-emerald-500/40 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-              >
-                防拆箱膨胀 · 跨月不截断
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              输入订单号、订单行、SKU、包裹、退款、结算单或打款号，一图解释拆箱补发、跨月退款与净销售恒定逻辑，并可切换查看 5 条跨系统核心数据关联模型
-            </p>
+      <Main className='flex flex-1 flex-col gap-3'>
+        <div className='flex items-center justify-between gap-4'>
+          <div className='flex items-center gap-2 min-w-0'>
+            <h1 className='text-xl font-semibold tracking-tight'>
+              跨系统单据关系图
+            </h1>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  aria-label='单据关系图口径与只读说明'
+                  className='inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom' className='max-w-sm text-xs'>
+                只读查询 · 防拆箱膨胀 · 跨月不截断。支持按订单号、订单行、SKU、包裹、退款、结算单或打款号反查全链路；所有汇总金额均来自目标粒度预聚合，绝不从画布展开后的节点求和。可拖拽节点调整视图，禁止拖线改关系。
+              </TooltipContent>
+            </Tooltip>
           </div>
           <BusinessFlowMoreButton
             flowId='relations'

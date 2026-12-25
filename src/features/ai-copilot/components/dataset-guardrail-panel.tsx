@@ -10,7 +10,6 @@ import {
   UserCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -26,7 +25,13 @@ import {
 } from '@/components/ui/collapsible'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ADS_VIEWS, GUARDRAIL_RULES, ROLE_PROFILES } from '../data'
+import {
+  ADS_VIEWS,
+  DEFAULT_FX_RATE,
+  DEFAULT_PERIOD,
+  GUARDRAIL_RULES,
+  ROLE_PROFILES,
+} from '../data'
 import type { AccessLevel, RoleKey } from '../types'
 
 interface DatasetGuardrailPanelProps {
@@ -35,14 +40,16 @@ interface DatasetGuardrailPanelProps {
   onSelectViewPrompt: (promptId: string) => void
 }
 
-function getAccessBadgeClass(level: AccessLevel) {
-  if (level === 'full') {
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-  }
-  if (level === 'partial') {
-    return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-  }
-  return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400'
+function getAccessDotClass(level: AccessLevel) {
+  if (level === 'full') return 'bg-emerald-500'
+  if (level === 'partial') return 'bg-amber-500'
+  return 'bg-rose-500'
+}
+
+function getAccessTextClass(level: AccessLevel) {
+  if (level === 'full') return 'text-foreground'
+  if (level === 'partial') return 'text-amber-700 dark:text-amber-400'
+  return 'text-rose-700 dark:text-rose-400'
 }
 
 export function DatasetGuardrailPanel({
@@ -65,26 +72,47 @@ export function DatasetGuardrailPanel({
 
   return (
     <div className='flex flex-col gap-4'>
+      {/* 统一口径摘要条 */}
+      <div className='grid gap-3 rounded-lg border bg-muted/25 p-3.5 text-xs sm:grid-cols-3'>
+        <div>
+          <p className='text-muted-foreground'>默认绑定账期</p>
+          <p className='mt-0.5 tabular-nums font-medium text-foreground'>
+            {DEFAULT_PERIOD}
+          </p>
+        </div>
+        <div>
+          <p className='text-muted-foreground'>统一记账汇率</p>
+          <p className='mt-0.5 tabular-nums font-medium text-foreground'>
+            {DEFAULT_FX_RATE}
+          </p>
+        </div>
+        <div>
+          <p className='text-muted-foreground'>数据访问模式</p>
+          <p className='mt-0.5 inline-flex items-center gap-1.5 font-medium text-foreground'>
+            <span className='h-1.5 w-1.5 rounded-full bg-emerald-500' />
+            ADS 预计算只读 · 已脱敏
+          </p>
+        </div>
+      </div>
+
       {/* 模拟角色视角切换卡 */}
-      <Card>
+      <Card className='shadow-none'>
         <CardHeader className='pb-3'>
           <div className='flex items-center justify-between gap-2'>
-            <CardTitle className='flex items-center gap-2 text-base'>
-              <UserCheck className='h-4 w-4 text-primary' />
+            <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
+              <UserCheck className='h-4 w-4 text-muted-foreground' />
               权限视角模拟
             </CardTitle>
-            <Badge
-              variant='outline'
-              className={
-                role === 'cfo'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-              }
-            >
+            <span className='inline-flex items-center gap-1.5 text-xs text-muted-foreground'>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  role === 'cfo' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
               {currentProfile.badgeText}
-            </Badge>
+            </span>
           </div>
-          <CardDescription>
+          <CardDescription className='text-xs'>
             切换角色以实时验证 AI 对受控 ADS 视图的列级裁剪与越权拦截
           </CardDescription>
         </CardHeader>
@@ -96,7 +124,7 @@ export function DatasetGuardrailPanel({
             </TabsList>
           </Tabs>
 
-          <div className='rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground'>
+          <div className='rounded-lg border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground'>
             <p className='font-medium text-foreground'>
               {currentProfile.label} · {currentProfile.subtitle}
             </p>
@@ -106,18 +134,18 @@ export function DatasetGuardrailPanel({
       </Card>
 
       {/* 3 张标准 ADS 只读视图 */}
-      <Card>
+      <Card className='shadow-none'>
         <CardHeader className='pb-3'>
           <div className='flex items-center justify-between gap-2'>
-            <CardTitle className='flex items-center gap-2 text-base'>
-              <Database className='h-4 w-4 text-primary' />
+            <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
+              <Database className='h-4 w-4 text-muted-foreground' />
               受控只读数据集（ADS 视图）
             </CardTitle>
-            <Badge variant='secondary' className='tabular-nums text-xs'>
-              3 张白名单视图
-            </Badge>
+            <span className='rounded bg-muted/60 px-1.5 py-0.5 tabular-nums text-xs text-muted-foreground'>
+              {ADS_VIEWS.length} 张白名单视图
+            </span>
           </div>
-          <CardDescription>
+          <CardDescription className='text-xs'>
             AI 仅允许查询以下预计算只读视图，禁止直连 ODS/DWD 明细表
           </CardDescription>
         </CardHeader>
@@ -137,16 +165,18 @@ export function DatasetGuardrailPanel({
                 <div className='p-3'>
                   <div className='flex items-start justify-between gap-2'>
                     <div className='min-w-0'>
-                      <div className='flex flex-wrap items-center gap-1.5'>
-                        <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-foreground'>
                           {view.id}
                         </code>
-                        <Badge
-                          variant='outline'
-                          className={`text-[11px] ${getAccessBadgeClass(access.level)}`}
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs ${getAccessTextClass(access.level)}`}
                         >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${getAccessDotClass(access.level)}`}
+                          />
                           {access.label}
-                        </Badge>
+                        </span>
                       </div>
                       <p className='mt-1.5 text-sm font-medium text-foreground'>
                         {view.title}
@@ -178,7 +208,11 @@ export function DatasetGuardrailPanel({
 
                 <CollapsibleContent>
                   <Separator />
-                  <div className='space-y-3 bg-muted/25 p-3 text-xs'>
+                  <div className='space-y-3 bg-muted/20 p-3 text-xs'>
+                    <p className='leading-relaxed text-muted-foreground'>
+                      {view.description}
+                    </p>
+
                     <div>
                       <p className='mb-1.5 font-medium text-foreground'>
                         开放字段范围（只读）
@@ -253,23 +287,25 @@ export function DatasetGuardrailPanel({
       </Card>
 
       {/* 安全护栏说明 */}
-      <Card>
+      <Card className='shadow-none'>
         <CardHeader className='pb-3'>
-          <CardTitle className='flex items-center gap-2 text-base'>
-            <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
+          <CardTitle className='flex items-center gap-2 text-sm font-semibold'>
+            <ShieldCheck className='h-4 w-4 text-muted-foreground' />
             AI 安全护栏与口径约束
           </CardTitle>
         </CardHeader>
-        <CardContent className='space-y-2.5'>
+        <CardContent className='grid gap-2.5 sm:grid-cols-2'>
           {GUARDRAIL_RULES.map((rule) => (
             <div
               key={rule.title}
-              className='flex items-start gap-2.5 rounded-md border bg-muted/30 px-3 py-2 text-xs'
+              className='flex items-start gap-2.5 rounded-md border bg-muted/20 px-3 py-2.5 text-xs'
             >
-              <span className='mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500' />
+              <span className='mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500' />
               <div>
                 <p className='font-medium text-foreground'>{rule.title}</p>
-                <p className='mt-0.5 text-muted-foreground'>{rule.detail}</p>
+                <p className='mt-0.5 leading-relaxed text-muted-foreground'>
+                  {rule.detail}
+                </p>
               </div>
             </div>
           ))}

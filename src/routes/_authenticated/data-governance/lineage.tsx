@@ -1,5 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Badge } from '@/components/ui/badge'
+import { HelpCircle } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -27,24 +32,27 @@ function DataGovernanceLineagePage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>数仓血缘</h1>
-              <Badge variant='secondary' className='font-mono text-xs'>
-                ODS → DWD → DWS → ADS
-              </Badge>
-              <Badge
-                variant='outline'
-                className='border-emerald-500/40 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-              >
-                口径 v2.4 · 账期 2026-02
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              点击画布中任意数据表高亮全链路上下游，并在右侧抽屉查看加工逻辑、防膨胀约束与真实单号验证
-            </p>
+      <Main className='flex flex-1 flex-col gap-4'>
+        <div className='flex items-center justify-between gap-4'>
+          <div className='flex items-center gap-2.5 min-w-0'>
+            <h1 className='text-xl font-semibold tracking-tight'>数仓血缘</h1>
+            <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
+              口径 v2.4 · 2026-02
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  aria-label='数仓血缘说明'
+                  className='inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom' className='max-w-xs text-xs'>
+                ODS → DWD → DWS → ADS 四层数仓血缘。点击任意表卡片高亮全链路上下游，并在右侧 L2 抽屉查看上下游依赖、字段级血缘与表元数据。
+              </TooltipContent>
+            </Tooltip>
           </div>
           <BusinessFlowMoreButton
             flowId='lineage'

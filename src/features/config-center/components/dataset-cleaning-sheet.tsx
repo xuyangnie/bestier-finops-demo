@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   DatabaseZap,
   ExternalLink,
   FileCode2,
@@ -16,18 +14,22 @@ import {
   RotateCcw,
   Save,
   Send,
-  ShieldAlert,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Wrench,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   Select,
   SelectContent,
@@ -44,6 +46,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import {
   Table,
@@ -89,6 +92,8 @@ interface EvaluatedDryRunRow {
   note: string
 }
 
+type CleaningTabKey = 'params' | 'mapping' | 'cleaning' | 'dryrun'
+
 function formatUsd(value: number): string {
   const sign = value < 0 ? '-' : ''
   return `${sign}$${Math.abs(value).toFixed(2)}`
@@ -104,9 +109,7 @@ export function DatasetCleaningSheet({
   const router = useRouter()
 
   const [presetId, setPresetId] = useState<DatasetPresetId>('amz-us-refund')
-  const [activeTab, setActiveTab] = useState<'mapping' | 'cleaning' | 'dryrun'>(
-    'mapping'
-  )
+  const [activeTab, setActiveTab] = useState<CleaningTabKey>('params')
 
   // Field mapping state per preset
   const [mappingsByPreset, setMappingsByPreset] = useState<
@@ -142,7 +145,7 @@ export function DatasetCleaningSheet({
   useEffect(() => {
     if (open && target) {
       setPresetId(target.defaultPresetId)
-      setActiveTab('mapping')
+      setActiveTab('params')
       const firstId =
         DATASET_PRESETS[target.defaultPresetId].fieldMappings[0]?.id ?? null
       setSelectedMappingId(
@@ -434,38 +437,36 @@ export function DatasetCleaningSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-      >
-        {/* Fixed Header */}
-        <SheetHeader className='border-b bg-muted/20 px-6 py-4 pe-12'>
+      <SheetContent side='right' size='l2'>
+        {/* Minimal Fixed Header */}
+        <SheetHeader className='border-b bg-background px-6 py-3.5 pe-12'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
-            <div className='space-y-1'>
-              <SheetTitle className='flex flex-wrap items-center gap-2 text-base'>
-                <DatabaseZap className='h-4 w-4 text-primary' />
-                <span>数据集与清洗配置</span>
-                <Badge
-                  variant='outline'
-                  className='border-sky-500/40 bg-sky-500/10 text-[11px] font-normal text-sky-700 dark:text-sky-300'
-                >
-                  样例试跑 · 非真实渠道直连
-                </Badge>
+            <div className='min-w-0 space-y-0.5'>
+              <SheetTitle className='flex flex-wrap items-center gap-2.5 text-base'>
+                <DatabaseZap className='h-4 w-4 shrink-0 text-primary' />
+                <span>数据集与清洗</span>
+                <StatusDot
+                  tone={hasMappingError ? 'danger' : 'success'}
+                  label={hasMappingError ? '校验阻断' : '校验通过'}
+                />
                 {simulatedPublished && (
-                  <Badge className='bg-emerald-600 text-[11px] font-normal text-white hover:bg-emerald-600'>
-                    已提交发布审批（模拟）
-                  </Badge>
+                  <StatusDot tone='info' label='已提交发布审批' />
                 )}
               </SheetTitle>
-              <SheetDescription className='text-xs'>
-                当前入口来源：{target?.connectorName ?? preset.connectorName}{' '}
-                · 仅维护单据级映射与核对规则，云端凭据以脱敏引用管理
+              <SheetDescription className='truncate text-xs'>
+                {target?.connectorName ?? preset.connectorName} · 目标表{' '}
+                <code className='font-mono text-foreground'>
+                  {preset.targetTable}
+                </code>{' '}
+                · 版本{' '}
+                <span className='font-mono tabular-nums'>
+                  {preset.currentVersion}
+                </span>
               </SheetDescription>
             </div>
 
-            {/* Dataset Switcher */}
+            {/* Dataset Switcher + Simulation Settings Gear Popover */}
             <div className='flex items-center gap-2'>
-              <span className='text-xs text-muted-foreground'>切换数据集：</span>
               <Select
                 value={presetId}
                 onValueChange={(val) => {
@@ -478,7 +479,7 @@ export function DatasetCleaningSheet({
                   )
                 }}
               >
-                <SelectTrigger className='h-8 w-[290px] text-xs'>
+                <SelectTrigger className='h-8 w-[260px] text-xs'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -491,169 +492,292 @@ export function DatasetCleaningSheet({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-          </div>
 
-          {/* Dataset Metadata + Connectivity vs Validation Strip */}
-          <div className='mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border bg-background px-3 py-2 text-xs'>
-            <div className='flex items-center gap-1.5'>
-              <span className='text-muted-foreground'>目标表：</span>
-              <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]'>
-                {preset.targetTable}
-              </code>
-            </div>
-            <Separator orientation='vertical' className='h-3.5' />
-            <div className='flex items-center gap-1.5'>
-              <span className='text-muted-foreground'>接入方式：</span>
-              <Badge variant='secondary' className='h-5 text-[11px] font-normal'>
-                {preset.accessType}
-              </Badge>
-            </div>
-            <Separator orientation='vertical' className='h-3.5' />
-            <div className='flex items-center gap-1.5'>
-              <span className='text-muted-foreground'>行粒度：</span>
-              <span className='font-medium'>{preset.rowGrain}</span>
-            </div>
-            <Separator orientation='vertical' className='h-3.5' />
-            <div className='flex items-center gap-1.5'>
-              <span className='text-muted-foreground'>版本：</span>
-              <span className='font-mono tabular-nums'>
-                {preset.currentVersion}
-              </span>
-              <span className='text-muted-foreground tabular-nums'>
-                （最近成功 {preset.lastSuccessAt}）
-              </span>
-            </div>
-            <div className='ml-auto flex items-center gap-2'>
-              <Badge
-                variant='outline'
-                className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-              >
-                <CheckCircle2 className='h-3 w-3' />
-                连通性：正常
-              </Badge>
-              {hasMappingError ? (
-                <Badge
-                  variant='outline'
-                  className='gap-1 border-destructive/40 bg-destructive/10 text-[11px] font-normal text-destructive'
-                >
-                  <ShieldAlert className='h-3 w-3' />
-                  数据校验：必填列缺失（阻断）
-                </Badge>
-              ) : (
-                <Badge
-                  variant='outline'
-                  className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-                >
-                  <ShieldCheck className='h-3 w-3' />
-                  数据校验：结构通过
-                </Badge>
-              )}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='icon'
+                    className='relative h-8 w-8 shrink-0'
+                    aria-label='仿真设置'
+                    title='仿真设置'
+                  >
+                    <Settings className='h-4 w-4' />
+                    {simulateSchemaRename && isAmzRefund && (
+                      <span
+                        aria-hidden='true'
+                        className='absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500'
+                      />
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align='end' className='w-80 space-y-3 p-4'>
+                  <div className='space-y-1'>
+                    <div className='text-xs font-semibold text-foreground'>
+                      仿真设置
+                    </div>
+                    <p className='text-xs leading-relaxed text-muted-foreground'>
+                      当前为样例试跑模式（非真实渠道直连），仅维护单据级映射与核对规则，云端凭据以脱敏引用管理，试跑绝不写入正式生产表。
+                    </p>
+                  </div>
+
+                  <Separator />
+
+                  {isAmzRefund ? (
+                    <div className='flex items-start justify-between gap-3'>
+                      <div className='space-y-0.5'>
+                        <Label
+                          htmlFor='sim-schema-rename'
+                          className='cursor-pointer text-xs font-medium'
+                        >
+                          模拟上游字段改名（amount → refundValue）
+                        </Label>
+                        <p className='text-[11px] leading-relaxed text-muted-foreground'>
+                          开启后模拟 Amazon US 上游账单字段变更，验证必填列缺失阻断与热修复流程。
+                        </p>
+                      </div>
+                      <Switch
+                        id='sim-schema-rename'
+                        checked={simulateSchemaRename}
+                        onCheckedChange={(checked) => {
+                          setSimulateSchemaRename(checked)
+                          setSimulatedPublished(false)
+                          if (!checked) {
+                            handleUpdateSourceField(
+                              'map-refund-amount',
+                              'amount'
+                            )
+                            toast.info('已还原上游样例字段为 amount')
+                          } else {
+                            toast.warning(
+                              '已模拟上游账单字段改名：连接仍正常，但必填列 amount 校验失败并阻断发布'
+                            )
+                          }
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <p className='text-[11px] text-muted-foreground'>
+                      切换至「Amazon US 退款」数据集可开启上游字段改名（amount →
+                      refundValue）仿真开关。
+                    </p>
+                  )}
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
         </SheetHeader>
 
-        {/* Scrollable Body */}
-        <div className='flex-1 overflow-y-auto px-6 py-4'>
-          {/* Dynamic Technical Connection & Parsing Parameters Card */}
-          <div className='mb-4 rounded-lg border bg-muted/20 p-3.5'>
-            <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
-              <div className='flex items-center gap-1.5 text-xs font-medium'>
-                <FileCode2 className='h-3.5 w-3.5 text-primary' />
-                <span>技术连接与解析参数（随接入方式自动切换）</span>
-              </div>
-              <div className='flex flex-wrap items-center gap-1.5'>
-                <span className='text-[11px] text-muted-foreground'>
-                  引用已有规则：
-                </span>
-                {preset.referencedRules.map((refRule) => (
-                  <Badge
-                    key={refRule}
-                    variant='outline'
-                    className='bg-background text-[11px] font-normal'
-                  >
-                    {refRule}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'>
-              {preset.technicalParams.map((param) => (
-                <div
-                  key={param.label}
-                  className='rounded border bg-background px-2.5 py-1.5'
-                >
-                  <div className='text-[11px] text-muted-foreground'>
-                    {param.label}
-                  </div>
-                  <div
-                    className={`mt-0.5 truncate text-xs ${
-                      param.mono ? 'font-mono text-[11px]' : 'font-medium'
-                    }`}
-                    title={param.value}
-                  >
-                    {param.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3 Progressive Tabs */}
-          <Tabs
-            value={activeTab}
-            onValueChange={(v) =>
-              setActiveTab(v as 'mapping' | 'cleaning' | 'dryrun')
-            }
-            className='space-y-4'
-          >
-            <TabsList className='grid w-full grid-cols-3'>
+        {/* L3 4 Tabs directly under Header */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as CleaningTabKey)}
+          className='flex min-h-0 flex-1 flex-col'
+        >
+          <div className='border-b bg-muted/20 px-6 py-2'>
+            <TabsList className='grid w-full grid-cols-4'>
+              <TabsTrigger value='params' className='gap-1.5 text-xs'>
+                <FileCode2 className='h-3.5 w-3.5' />
+                连接与解析参数
+              </TabsTrigger>
               <TabsTrigger value='mapping' className='gap-1.5 text-xs'>
                 <SlidersHorizontal className='h-3.5 w-3.5' />
-                1. 字段映射
-                <Badge
-                  variant={hasMappingError ? 'destructive' : 'secondary'}
-                  className='ml-1 h-4 px-1.5 text-[10px] tabular-nums'
+                字段映射
+                <span
+                  className={`text-[11px] tabular-nums ${
+                    hasMappingError
+                      ? 'font-semibold text-destructive'
+                      : 'text-muted-foreground'
+                  }`}
                 >
                   {requiredMappedValid}/{requiredTotal}
-                </Badge>
+                </span>
               </TabsTrigger>
               <TabsTrigger value='cleaning' className='gap-1.5 text-xs'>
                 <ShieldCheck className='h-3.5 w-3.5' />
-                2. 清洗与校验
+                清洗与校验
               </TabsTrigger>
               <TabsTrigger value='dryrun' className='gap-1.5 text-xs'>
                 <Play className='h-3.5 w-3.5' />
-                3. 试跑与发布
-                {dryRunStats.failedCount > 0 ? (
-                  <Badge
-                    variant='destructive'
-                    className='ml-1 h-4 px-1.5 text-[10px] tabular-nums'
-                  >
-                    {dryRunStats.failedCount} 失败
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant='secondary'
-                    className='ml-1 h-4 px-1.5 text-[10px] tabular-nums'
-                  >
-                    4 行
-                  </Badge>
-                )}
+                试跑与发布
+                <span
+                  className={`text-[11px] tabular-nums ${
+                    dryRunStats.failedCount > 0
+                      ? 'font-semibold text-destructive'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  {dryRunStats.failedCount > 0
+                    ? `${dryRunStats.failedCount} 失败`
+                    : '4 行'}
+                </span>
               </TabsTrigger>
             </TabsList>
+          </div>
 
-            {/* TAB 1: 字段映射 */}
-            <TabsContent value='mapping' className='m-0 space-y-3'>
-              {/* Toolbar: Required count, Filter, and Schema Drift Switch */}
-              <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3.5 py-2.5'>
+          <div className='flex-1 overflow-y-auto px-6 py-4'>
+            {/* TAB 1: 连接与解析参数 */}
+            <TabsContent value='params' className='m-0 space-y-5'>
+              {hasMappingError && (
+                <Alert variant='destructive'>
+                  <AlertCircle className='h-4 w-4' />
+                  <AlertTitle className='text-xs font-semibold'>
+                    数据校验阻断：必填字段映射存在异常
+                  </AlertTitle>
+                  <AlertDescription className='mt-1 flex flex-wrap items-center justify-between gap-2 text-xs'>
+                    <span>
+                      上游连通正常，但必填列{' '}
+                      <code className='font-mono'>amount</code>{' '}
+                      缺失（已改名为{' '}
+                      <code className='font-mono'>refundValue</code>
+                      ），请前往「字段映射」修复。
+                    </span>
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      className='h-7 border-destructive/40 bg-background text-xs text-destructive hover:bg-destructive/10'
+                      onClick={() => setActiveTab('mapping')}
+                    >
+                      前往字段映射
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* Dataset Metadata Section */}
+              <div className='space-y-2.5'>
+                <h3 className='text-xs font-semibold text-foreground'>
+                  数据集元信息与运行状态
+                </h3>
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      目标标准表
+                    </div>
+                    <div className='mt-1 break-all font-mono text-xs font-medium'>
+                      {preset.targetTable}
+                    </div>
+                  </div>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      接入方式
+                    </div>
+                    <div className='mt-1 text-xs font-medium'>
+                      {preset.accessType}
+                    </div>
+                  </div>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      行粒度
+                    </div>
+                    <div className='mt-1 text-xs font-medium'>
+                      {preset.rowGrain}
+                    </div>
+                  </div>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      当前版本与最近成功
+                    </div>
+                    <div className='mt-1 text-xs font-medium tabular-nums'>
+                      <span className='font-mono'>{preset.currentVersion}</span>
+                      <span className='text-muted-foreground'>
+                        {' '}
+                        · {preset.lastSuccessAt}
+                      </span>
+                    </div>
+                  </div>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      通道连通性
+                    </div>
+                    <div className='mt-1'>
+                      <StatusDot tone='success' label='连通正常' />
+                    </div>
+                  </div>
+                  <div className='rounded-lg border bg-card p-3'>
+                    <div className='text-[11px] text-muted-foreground'>
+                      数据结构校验
+                    </div>
+                    <div className='mt-1'>
+                      <StatusDot
+                        tone={hasMappingError ? 'danger' : 'success'}
+                        label={
+                          hasMappingError
+                            ? '必填列缺失（已阻断）'
+                            : '结构校验通过'
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Technical Connection & Parsing Parameters (Spacious 2x3 Grid, No Truncation) */}
+              <div className='space-y-2.5'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h3 className='text-xs font-semibold text-foreground'>
+                    技术连接与解析参数（随接入方式自动切换）
+                  </h3>
+                  <span className='text-[11px] text-muted-foreground'>
+                    凭据仅以脱敏引用保存，支持只读审计
+                  </span>
+                </div>
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+                  {preset.technicalParams.map((param) => (
+                    <div
+                      key={param.label}
+                      className='rounded-lg border bg-card p-3.5'
+                    >
+                      <div className='text-[11px] text-muted-foreground'>
+                        {param.label}
+                      </div>
+                      <div
+                        className={`mt-1 break-words text-xs leading-relaxed ${
+                          param.mono ? 'font-mono text-[11px]' : 'font-medium'
+                        }`}
+                      >
+                        {param.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Referenced Rules */}
+              <div className='space-y-2'>
+                <h3 className='text-xs font-semibold text-foreground'>
+                  引用已有规则
+                </h3>
                 <div className='flex flex-wrap items-center gap-2'>
-                  <Badge
-                    variant={hasMappingError ? 'destructive' : 'secondary'}
-                    className='text-xs font-normal tabular-nums'
-                  >
-                    必填已映射：{requiredMappedValid} / {requiredTotal}
-                  </Badge>
+                  {preset.referencedRules.map((refRule) => (
+                    <span
+                      key={refRule}
+                      className='rounded bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground'
+                    >
+                      {refRule}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </TabsContent>
+
+            {/* TAB 2: 字段映射 (Full-width 7-row mapping table) */}
+            <TabsContent value='mapping' className='m-0 space-y-3.5'>
+              {/* Toolbar */}
+              <div className='flex flex-wrap items-center justify-between gap-3'>
+                <div className='flex flex-wrap items-center gap-3'>
+                  <span className='text-xs text-muted-foreground tabular-nums'>
+                    必填已映射：
+                    <span
+                      className={`font-semibold ${
+                        hasMappingError ? 'text-destructive' : 'text-foreground'
+                      }`}
+                    >
+                      {requiredMappedValid} / {requiredTotal}
+                    </span>
+                  </span>
                   <div className='flex items-center rounded-md border p-0.5'>
                     <Button
                       type='button'
@@ -674,7 +798,7 @@ export function DatasetCleaningSheet({
                       onClick={() => setMappingFilter('issues')}
                     >
                       <Filter className='h-3 w-3' />
-                      未映射或异常 (
+                      异常 (
                       {
                         evaluatedMappings.filter((m) => m.status !== 'ok')
                           .length
@@ -684,32 +808,9 @@ export function DatasetCleaningSheet({
                   </div>
                 </div>
 
-                {isAmzRefund && (
-                  <div className='flex items-center gap-2.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-1.5'>
-                    <Label
-                      htmlFor='sim-schema-rename'
-                      className='cursor-pointer text-xs font-medium text-amber-800 dark:text-amber-300'
-                    >
-                      模拟上游字段改名（amount → refundValue）
-                    </Label>
-                    <Switch
-                      id='sim-schema-rename'
-                      checked={simulateSchemaRename}
-                      onCheckedChange={(checked) => {
-                        setSimulateSchemaRename(checked)
-                        setSimulatedPublished(false)
-                        if (!checked) {
-                          handleUpdateSourceField('map-refund-amount', 'amount')
-                          toast.info('已还原上游样例字段为 amount')
-                        } else {
-                          toast.warning(
-                            '已模拟上游账单字段改名：连接仍正常，但必填列 amount 校验失败并阻断发布'
-                          )
-                        }
-                      }}
-                    />
-                  </div>
-                )}
+                <span className='text-[11px] text-muted-foreground'>
+                  仅支持受控函数白名单 · 禁止任意可执行脚本
+                </span>
               </div>
 
               {/* Schema Drift Alert Banner */}
@@ -717,7 +818,8 @@ export function DatasetCleaningSheet({
                 <Alert variant='destructive'>
                   <AlertCircle className='h-4 w-4' />
                   <AlertTitle className='text-xs font-semibold'>
-                    连接成功 ≠ 账单解析成功：上游字段 amount 已改名为 refundValue
+                    连接成功 ≠ 账单解析成功：上游字段 amount 已改名为
+                    refundValue
                   </AlertTitle>
                   <AlertDescription className='mt-1 flex flex-wrap items-center justify-between gap-2 text-xs'>
                     <span>
@@ -758,20 +860,20 @@ export function DatasetCleaningSheet({
                   <AlertDescription className='text-xs text-muted-foreground'>
                     源字段 <code className='font-mono'>amount</code> 已更新为{' '}
                     <code className='font-mono'>refundValue</code>
-                    ，全部 7/7 必填字段校验通过。请前往「3. 试跑与发布」验证测试批次。
+                    ，全部 {requiredTotal}/{requiredTotal} 必填字段校验通过。请前往「试跑与发布」验证测试批次。
                   </AlertDescription>
                 </Alert>
               )}
 
-              {/* Field Mapping Table (Single-line atomic) */}
+              {/* Full-width 7-row Field Mapping Table */}
               <div className='rounded-lg border bg-card'>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className='w-[190px]'>源字段与样例</TableHead>
+                      <TableHead className='w-[200px]'>源字段与样例</TableHead>
                       <TableHead>转换规则（受控函数）</TableHead>
-                      <TableHead className='w-[180px]'>目标标准字段</TableHead>
-                      <TableHead className='w-[190px]'>结果与校验</TableHead>
+                      <TableHead className='w-[190px]'>目标标准字段</TableHead>
+                      <TableHead className='w-[220px]'>结果与校验</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -785,111 +887,122 @@ export function DatasetCleaningSheet({
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredMappings.map(({ rule, status, statusMessage }) => {
-                        const isSelected = selectedMapping?.rule.id === rule.id
-                        return (
-                          <TableRow
-                            key={rule.id}
-                            className={`cursor-pointer ${
-                              status === 'error'
-                                ? 'bg-destructive/5 hover:bg-destructive/10'
-                                : isSelected
-                                  ? 'bg-muted/50'
-                                  : ''
-                            }`}
-                            onClick={() => setSelectedMappingId(rule.id)}
-                          >
-                            <TableCell>
-                              <div className='flex flex-col gap-1'>
-                                {isAmzRefund &&
-                                rule.isAmountColumn &&
-                                simulateSchemaRename ? (
-                                  <div
-                                    className='flex items-center gap-1'
-                                    onClick={(e) => e.stopPropagation()}
+                      filteredMappings.map(
+                        ({ rule, status, statusMessage }) => {
+                          const isSelected =
+                            selectedMapping?.rule.id === rule.id
+                          return (
+                            <TableRow
+                              key={rule.id}
+                              className={`cursor-pointer ${
+                                status === 'error'
+                                  ? 'bg-destructive/5 hover:bg-destructive/10'
+                                  : isSelected
+                                    ? 'bg-muted/50'
+                                    : ''
+                              }`}
+                              onClick={() => setSelectedMappingId(rule.id)}
+                            >
+                              <TableCell>
+                                <div className='flex flex-col gap-1'>
+                                  {isAmzRefund &&
+                                  rule.isAmountColumn &&
+                                  simulateSchemaRename ? (
+                                    <div
+                                      className='flex items-center gap-1'
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Input
+                                        value={rule.sourceField}
+                                        onChange={(e) =>
+                                          handleUpdateSourceField(
+                                            rule.id,
+                                            e.target.value
+                                          )
+                                        }
+                                        className={`h-7 font-mono text-xs ${
+                                          status === 'error'
+                                            ? 'border-destructive focus-visible:ring-destructive'
+                                            : 'border-emerald-500'
+                                        }`}
+                                        placeholder='输入 refundValue'
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className='flex items-center gap-1.5'>
+                                      <code className='rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs font-medium'>
+                                        {rule.sourceField}
+                                      </code>
+                                      {rule.required && (
+                                        <span className='text-[10px] text-destructive'>
+                                          *
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                  <span
+                                    className='truncate font-mono text-[11px] text-muted-foreground'
+                                    title={rule.sourceSample}
                                   >
-                                    <Input
-                                      value={rule.sourceField}
-                                      onChange={(e) =>
-                                        handleUpdateSourceField(
-                                          rule.id,
-                                          e.target.value
-                                        )
-                                      }
-                                      className={`h-7 font-mono text-xs ${
-                                        status === 'error'
-                                          ? 'border-destructive focus-visible:ring-destructive'
-                                          : 'border-emerald-500'
-                                      }`}
-                                      placeholder='输入 refundValue'
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className='flex items-center gap-1.5'>
-                                    <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium'>
-                                      {rule.sourceField}
-                                    </code>
-                                    {rule.required && (
-                                      <span className='text-[10px] text-destructive'>
-                                        *
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                                <span className='truncate font-mono text-[11px] text-muted-foreground'>
-                                  样例：{rule.sourceSample}
-                                </span>
-                              </div>
-                            </TableCell>
-
-                            <TableCell>
-                              <div className='flex flex-col gap-0.5'>
-                                <code className='w-fit rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-primary'>
-                                  {rule.transformFn}
-                                </code>
-                                <span className='text-xs text-muted-foreground'>
-                                  {rule.transformDesc}
-                                </span>
-                              </div>
-                            </TableCell>
-
-                            <TableCell>
-                              <div className='flex flex-col gap-0.5'>
-                                <div className='flex items-center gap-1'>
-                                  <ArrowRight className='h-3 w-3 shrink-0 text-muted-foreground' />
-                                  <code className='font-mono text-xs font-medium'>
-                                    {rule.targetField}
-                                  </code>
+                                    样例：{rule.sourceSample}
+                                  </span>
                                 </div>
-                                <span className='font-mono text-[11px] text-muted-foreground'>
-                                  {rule.targetType}
-                                </span>
-                              </div>
-                            </TableCell>
+                              </TableCell>
 
-                            <TableCell>
-                              <div className='flex flex-col gap-0.5'>
-                                {status === 'error' ? (
-                                  <div className='flex items-center gap-1 text-xs font-medium text-destructive'>
-                                    <AlertCircle className='h-3.5 w-3.5 shrink-0' />
-                                    <span>校验失败（阻断）</span>
+                              <TableCell>
+                                <div className='flex flex-col gap-0.5'>
+                                  <code className='w-fit rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
+                                    {rule.transformFn}
+                                  </code>
+                                  <span className='text-xs text-muted-foreground'>
+                                    {rule.transformDesc}
+                                  </span>
+                                </div>
+                              </TableCell>
+
+                              <TableCell>
+                                <div className='flex flex-col gap-0.5'>
+                                  <div className='flex items-center gap-1'>
+                                    <ArrowRight className='h-3 w-3 shrink-0 text-muted-foreground' />
+                                    <code className='font-mono text-xs font-medium'>
+                                      {rule.targetField}
+                                    </code>
                                   </div>
-                                ) : (
-                                  <div className='flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400'>
-                                    <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                                    <span className='font-mono'>
-                                      {rule.outputPreview}
-                                    </span>
-                                  </div>
-                                )}
-                                <span className='line-clamp-1 text-[11px] text-muted-foreground'>
-                                  {statusMessage}
-                                </span>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })
+                                  <span className='font-mono text-[11px] text-muted-foreground'>
+                                    {rule.targetType}
+                                  </span>
+                                </div>
+                              </TableCell>
+
+                              <TableCell>
+                                <div className='flex flex-col gap-0.5'>
+                                  {status === 'error' ? (
+                                    <StatusDot
+                                      tone='danger'
+                                      label='校验失败（阻断）'
+                                    />
+                                  ) : (
+                                    <StatusDot
+                                      tone='success'
+                                      label={
+                                        <span className='font-mono'>
+                                          {rule.outputPreview}
+                                        </span>
+                                      }
+                                    />
+                                  )}
+                                  <span
+                                    className='truncate text-[11px] text-muted-foreground'
+                                    title={statusMessage}
+                                  >
+                                    {statusMessage}
+                                  </span>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        }
+                      )
                     )}
                   </TableBody>
                 </Table>
@@ -898,17 +1011,12 @@ export function DatasetCleaningSheet({
               {/* Selected Mapping Rule Detail Panel */}
               {selectedMapping && (
                 <div className='rounded-lg border bg-muted/20 p-3.5'>
-                  <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
-                    <div className='flex items-center gap-2 text-xs font-medium'>
-                      <span>字段约束与异常去向：</span>
-                      <code className='rounded bg-background px-1.5 py-0.5 font-mono'>
-                        {selectedMapping.rule.sourceField} →{' '}
-                        {selectedMapping.rule.targetField}
-                      </code>
-                    </div>
-                    <Badge variant='outline' className='text-[11px] font-normal'>
-                      仅支持受控函数白名单 · 禁止任意可执行脚本
-                    </Badge>
+                  <div className='mb-2.5 flex items-center gap-2 text-xs font-medium'>
+                    <span>字段约束与异常去向：</span>
+                    <code className='rounded bg-background px-1.5 py-0.5 font-mono'>
+                      {selectedMapping.rule.sourceField} →{' '}
+                      {selectedMapping.rule.targetField}
+                    </code>
                   </div>
                   <div className='grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4'>
                     <div className='rounded border bg-background p-2.5'>
@@ -950,48 +1058,33 @@ export function DatasetCleaningSheet({
               )}
             </TabsContent>
 
-            {/* TAB 2: 清洗与校验 */}
+            {/* TAB 3: 清洗与校验 */}
             <TabsContent value='cleaning' className='m-0 space-y-4'>
-              <div className='grid grid-cols-1 gap-3.5 md:grid-cols-2'>
+              <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
                 {CLEANING_RULE_GROUPS.map((group) => (
                   <div
                     key={group.id}
                     className='flex flex-col gap-2.5 rounded-lg border bg-card p-4'
                   >
-                    <div className='flex items-center justify-between'>
+                    <div className='flex items-center justify-between gap-2'>
                       <h4 className='text-sm font-semibold'>{group.title}</h4>
-                      <Badge variant='secondary' className='text-[11px] font-normal'>
+                      <span className='rounded bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground'>
                         {group.badge}
-                      </Badge>
+                      </span>
                     </div>
                     <Separator />
-                    <div className='space-y-2.5'>
+                    <div className='space-y-3'>
                       {group.items.map((item) => (
-                        <div key={item.label} className='space-y-0.5'>
-                          <div className='flex items-center gap-1.5 text-xs font-medium'>
+                        <div key={item.label} className='space-y-1'>
+                          <div className='flex flex-wrap items-center gap-2 text-xs font-medium'>
                             {item.severity === 'info' && (
-                              <Badge
-                                variant='outline'
-                                className='h-4 border-sky-500/40 bg-sky-500/10 px-1.5 text-[10px] font-normal text-sky-700 dark:text-sky-300'
-                              >
-                                提示
-                              </Badge>
+                              <StatusDot tone='neutral' label='提示' />
                             )}
                             {item.severity === 'quarantine' && (
-                              <Badge
-                                variant='outline'
-                                className='h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-normal text-amber-700 dark:text-amber-300'
-                              >
-                                隔离明细
-                              </Badge>
+                              <StatusDot tone='warning' label='隔离明细' />
                             )}
                             {item.severity === 'block' && (
-                              <Badge
-                                variant='outline'
-                                className='h-4 border-destructive/40 bg-destructive/10 px-1.5 text-[10px] font-normal text-destructive'
-                              >
-                                暂停批次
-                              </Badge>
+                              <StatusDot tone='danger' label='暂停批次' />
                             )}
                             <span>{item.label}</span>
                           </div>
@@ -1013,7 +1106,8 @@ export function DatasetCleaningSheet({
                     <span>异常监控、失败通知与历史回补</span>
                   </div>
                   <p className='text-xs text-muted-foreground'>
-                    字段新增提示、关键金额列消失暂停发布、重试上限 3 次与指定区间回补均统一归口至上游同步任务监控，不在此重复建设调度中心。
+                    字段新增提示、关键金额列消失暂停发布、重试上限 3
+                    次与指定区间回补均统一归口至上游同步任务监控，不在此重复建设调度中心。
                   </p>
                 </div>
                 <Button
@@ -1029,24 +1123,22 @@ export function DatasetCleaningSheet({
               </div>
             </TabsContent>
 
-            {/* TAB 3: 试跑与发布 */}
+            {/* TAB 4: 试跑与发布 */}
             <TabsContent value='dryrun' className='m-0 space-y-4'>
               {/* Isolation Banner & Quick Actions */}
-              <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/5 px-4 py-3'>
+              <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3'>
                 <div className='space-y-0.5'>
-                  <div className='flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-300'>
+                  <div className='flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground'>
                     <span>
                       独立测试批次：BATCH-TEST-20260204-01（4 行样例）
                     </span>
-                    <Badge
-                      variant='outline'
-                      className='bg-background font-mono text-[10px] font-normal tabular-nums'
-                    >
+                    <span className='rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground tabular-nums'>
                       已试跑 {dryRunCount} 次 · 幂等不翻倍
-                    </Badge>
+                    </span>
                   </div>
                   <p className='text-xs text-muted-foreground'>
-                    本批次与 AMZ-202601-8801 生产利润完全隔离，仅统计本批输入，试跑绝不写入正式表。
+                    本批次与 AMZ-202601-8801
+                    生产利润完全隔离，仅统计本批输入，试跑绝不写入正式表。
                   </p>
                 </div>
 
@@ -1132,7 +1224,7 @@ export function DatasetCleaningSheet({
                   <div className='text-[11px] text-muted-foreground'>
                     待关联资金事件（不填假 order_id）
                   </div>
-                  <div className='mt-1 font-mono text-base font-semibold text-amber-600 tabular-nums dark:text-amber-400'>
+                  <div className='mt-1 font-mono text-base font-semibold tabular-nums'>
                     {formatUsd(dryRunStats.pendingAmountUsd)}
                   </div>
                 </div>
@@ -1141,17 +1233,16 @@ export function DatasetCleaningSheet({
                   <div className='text-[11px] text-muted-foreground'>
                     总金额校验状态
                   </div>
-                  {dryRunStats.failedCount > 0 ? (
-                    <div className='mt-1 flex items-center gap-1 text-xs font-semibold text-destructive'>
-                      <AlertCircle className='h-3.5 w-3.5 shrink-0' />
-                      <span>存在未知金额 · 禁止宣称校验通过</span>
-                    </div>
-                  ) : (
-                    <div className='mt-1 flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400'>
-                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                      <span>金额全部解析 · 核对通过</span>
-                    </div>
-                  )}
+                  <div className='mt-1.5'>
+                    {dryRunStats.failedCount > 0 ? (
+                      <StatusDot
+                        tone='danger'
+                        label='存在未知金额 · 禁止通过'
+                      />
+                    ) : (
+                      <StatusDot tone='success' label='金额全部解析 · 通过' />
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1162,24 +1253,23 @@ export function DatasetCleaningSheet({
                     <TableRow>
                       <TableHead className='w-[56px]'>行号</TableHead>
                       <TableHead className='w-[210px]'>输入单据与原值</TableHead>
-                      <TableHead className='w-[140px]'>金额（原值 → 输出）</TableHead>
-                      <TableHead className='w-[175px]'>预期去向</TableHead>
+                      <TableHead className='w-[140px]'>
+                        金额（原值 → 输出）
+                      </TableHead>
+                      <TableHead className='w-[180px]'>预期去向</TableHead>
                       <TableHead>规则判定说明</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {evaluatedDryRun.map(
-                      ({ row, outcome, targetLabel, parsedAmountUsd, note }) => (
-                        <TableRow
-                          key={row.lineNo}
-                          className={
-                            outcome === 'failed'
-                              ? 'bg-destructive/5'
-                              : outcome === 'pending_link'
-                                ? 'bg-amber-500/5'
-                                : ''
-                          }
-                        >
+                      ({
+                        row,
+                        outcome,
+                        targetLabel,
+                        parsedAmountUsd,
+                        note,
+                      }) => (
+                        <TableRow key={row.lineNo}>
                           <TableCell className='font-mono text-xs tabular-nums'>
                             #{row.lineNo}
                           </TableCell>
@@ -1205,12 +1295,9 @@ export function DatasetCleaningSheet({
                               </span>
                               <ArrowRight className='h-3 w-3 shrink-0 text-muted-foreground' />
                               {parsedAmountUsd === null ? (
-                                <Badge
-                                  variant='destructive'
-                                  className='h-5 px-1.5 text-[10px] font-normal'
-                                >
+                                <span className='font-medium text-destructive'>
                                   未知
-                                </Badge>
+                                </span>
                               ) : outcome === 'duplicate' ? (
                                 <span className='text-muted-foreground'>
                                   不计入
@@ -1224,36 +1311,16 @@ export function DatasetCleaningSheet({
                           </TableCell>
                           <TableCell>
                             {outcome === 'success' && (
-                              <Badge
-                                variant='outline'
-                                className='border-emerald-500/40 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-                              >
-                                {targetLabel}
-                              </Badge>
+                              <StatusDot tone='success' label={targetLabel} />
                             )}
                             {outcome === 'duplicate' && (
-                              <Badge
-                                variant='secondary'
-                                className='text-[11px] font-normal'
-                              >
-                                {targetLabel}
-                              </Badge>
+                              <StatusDot tone='neutral' label={targetLabel} />
                             )}
                             {outcome === 'pending_link' && (
-                              <Badge
-                                variant='outline'
-                                className='border-amber-500/40 bg-amber-500/10 text-[11px] font-normal text-amber-700 dark:text-amber-300'
-                              >
-                                {targetLabel}
-                              </Badge>
+                              <StatusDot tone='warning' label={targetLabel} />
                             )}
                             {outcome === 'failed' && (
-                              <Badge
-                                variant='destructive'
-                                className='text-[11px] font-normal'
-                              >
-                                {targetLabel}
-                              </Badge>
+                              <StatusDot tone='danger' label={targetLabel} />
                             )}
                           </TableCell>
                           <TableCell>
@@ -1313,27 +1380,20 @@ export function DatasetCleaningSheet({
                   </div>
                 )}
             </TabsContent>
-          </Tabs>
-        </div>
+          </div>
+        </Tabs>
 
         {/* Fixed Footer */}
         <SheetFooter className='border-t bg-background px-6 py-3.5'>
           <div className='flex w-full flex-wrap items-center justify-between gap-3'>
-            <div className='flex items-center gap-1.5 text-xs'>
+            <div>
               {publishBlockerReason ? (
-                <>
-                  <AlertTriangle className='h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400' />
-                  <span className='text-muted-foreground'>
-                    {publishBlockerReason}
-                  </span>
-                </>
+                <StatusDot tone='warning' label={publishBlockerReason} />
               ) : (
-                <>
-                  <CheckCircle2 className='h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                  <span className='font-medium text-emerald-700 dark:text-emerald-300'>
-                    发布条件已全部满足（无解析失败、无必填映射缺失）
-                  </span>
-                </>
+                <StatusDot
+                  tone='success'
+                  label='发布条件已全部满足（无解析失败、无必填映射缺失）'
+                />
               )}
             </div>
 

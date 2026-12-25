@@ -1,7 +1,6 @@
 ﻿import { useRef, useState } from 'react'
-import { Database, ShieldCheck } from 'lucide-react'
+import { Database, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -21,7 +20,6 @@ import { CopilotChatPanel } from './components/copilot-chat-panel'
 import { DatasetGuardrailPanel } from './components/dataset-guardrail-panel'
 import {
   ADS_VIEWS,
-  createWelcomeMessage,
   DEFAULT_FX_RATE,
   DEFAULT_PERIOD,
   generateCopilotReply,
@@ -38,9 +36,7 @@ function formatNowTime() {
 export function AiCopilotFeature() {
   const [role, setRole] = useState<RoleKey>('cfo')
   const [guardrailOpen, setGuardrailOpen] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    createWelcomeMessage(),
-  ])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isThinking, setIsThinking] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -89,13 +85,13 @@ export function AiCopilotFeature() {
       window.clearTimeout(timerRef.current)
     }
     setIsThinking(false)
-    setMessages([createWelcomeMessage()])
+    setMessages([])
     toast.success('已重置 AI Copilot 对话上下文')
   }
 
   return (
     <>
-      <Header fixed>
+      <Header fixed className='shrink-0'>
         <Search />
         <div className='ms-auto flex items-center space-x-4'>
           <ThemeSwitch />
@@ -104,31 +100,39 @@ export function AiCopilotFeature() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* 顶部页面标题栏：左侧标题与口径 + 右侧角色切换与受控数据集抽屉入口 */}
-        <div className='flex flex-wrap items-center justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>AI Copilot</h1>
-              <Badge
-                variant='outline'
-                className='tabular-nums px-2 py-0.5 text-xs font-normal text-muted-foreground'
-              >
-                账期 {DEFAULT_PERIOD} · {DEFAULT_FX_RATE}
-              </Badge>
-            </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              基于预计算、已脱敏的只读 ADS 视图提供财务归因问答，强制绑定统一口径并全程可溯源
-            </p>
+      <Main
+        fixed
+        fluid
+        className='min-h-0 max-h-[calc(100vh-4rem)] flex-1 flex-col overflow-hidden p-0'
+      >
+        {/* 顶部极简单行栏（≤48px）：左标题 + 右侧视角切换、数据口径护栏入口与流程菜单挂载点 */}
+        <div className='flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-4 sm:px-6'>
+          <div className='flex min-w-0 items-center gap-2.5'>
+            <h1 className='truncate text-sm font-semibold tracking-tight text-foreground sm:text-base'>
+              AI FinOps Copilot
+            </h1>
           </div>
 
-          <div className='flex flex-wrap items-center gap-2.5'>
+          <div className='flex shrink-0 items-center gap-2'>
+            {messages.length > 0 && (
+              <Button
+                variant='ghost'
+                size='sm'
+                className='h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground'
+                onClick={handleResetChat}
+                disabled={isThinking}
+              >
+                <RotateCcw className='h-3.5 w-3.5' />
+                <span className='hidden sm:inline'>新对话</span>
+              </Button>
+            )}
+
             <Tabs value={role} onValueChange={handleRoleChange}>
-              <TabsList className='h-9'>
-                <TabsTrigger value='cfo' className='px-3 text-xs'>
+              <TabsList className='h-8 p-0.5'>
+                <TabsTrigger value='cfo' className='h-7 px-2.5 text-xs'>
                   财务总监
                 </TabsTrigger>
-                <TabsTrigger value='store_ops' className='px-3 text-xs'>
+                <TabsTrigger value='store_ops' className='h-7 px-2.5 text-xs'>
                   店铺运营
                 </TabsTrigger>
               </TabsList>
@@ -137,33 +141,28 @@ export function AiCopilotFeature() {
             <Button
               variant='outline'
               size='sm'
-              className='h-9 gap-2 px-3'
+              className='h-8 gap-2 px-2.5 text-xs font-normal text-foreground'
               onClick={() => setGuardrailOpen(true)}
             >
-              <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-              <span>受控数据集与护栏</span>
-              <Badge
-                variant='secondary'
-                className='tabular-nums px-1.5 py-0 text-[11px] font-normal'
-              >
-                {ADS_VIEWS.length} 视图
-              </Badge>
+              <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500' />
+              <span className='tabular-nums'>
+                数据口径护栏：{DEFAULT_PERIOD} · ADS 只读
+              </span>
             </Button>
           </div>
         </div>
 
-        {/* 主画布：全宽居中、极简专注的 AI 归因对话区 */}
-        <div className='mx-auto flex w-full max-w-4xl flex-1 flex-col'>
+        {/* 主画布：中部独立滚动对话区 + 底部永久吸底输入框 */}
+        <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-background'>
           <CopilotChatPanel
             role={role}
             messages={messages}
             isThinking={isThinking}
             onAskQuestion={handleAskQuestion}
-            onResetChat={handleResetChat}
           />
         </div>
 
-        {/* 次级层：右侧 Sheet 抽屉收纳受控 ADS 视图、脱敏规则与权限护栏 */}
+        {/* L2 75vw 右侧抽屉：完整收纳账期/汇率口径、受控 ADS 视图清单、脱敏规则与权限护栏 */}
         <Sheet open={guardrailOpen} onOpenChange={setGuardrailOpen}>
           <SheetContent
             side='right'
@@ -171,11 +170,12 @@ export function AiCopilotFeature() {
           >
             <SheetHeader className='border-b px-6 py-4 pe-12'>
               <SheetTitle className='flex items-center gap-2 text-base'>
-                <Database className='h-4 w-4 text-primary' />
-                受控数据集与安全护栏
+                <Database className='h-4 w-4 text-muted-foreground' />
+                数据口径与安全护栏
               </SheetTitle>
-              <SheetDescription>
-                AI 仅允许只读查询以下 {ADS_VIEWS.length} 张预计算 ADS 视图，自动执行角色列级裁剪、PII 脱敏与工厂底价屏蔽。
+              <SheetDescription className='tabular-nums'>
+                默认账期 {DEFAULT_PERIOD} · 统一记账汇率 {DEFAULT_FX_RATE} · 仅允许只读查询以下{' '}
+                {ADS_VIEWS.length} 张预计算 ADS 视图，自动执行角色列级裁剪、PII 脱敏与工厂底价屏蔽。
               </SheetDescription>
             </SheetHeader>
 

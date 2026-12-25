@@ -1,7 +1,13 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { RotateCcw } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { HelpCircle, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/ui/status-dot'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -40,7 +46,7 @@ function FeeAllocationPage() {
   }
 
   return (
-    <>
+    <TooltipProvider delayDuration={200}>
       <Header fixed>
         <Search />
         <div className='ms-auto flex items-center space-x-4'>
@@ -55,22 +61,30 @@ function FeeAllocationPage() {
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2.5'>
             <h1 className='text-2xl font-bold tracking-tight'>费用分摊</h1>
-            <Badge variant='secondary' className='font-mono text-xs font-normal'>
-              {DEFAULT_PERIOD}
-            </Badge>
-            <Badge variant='outline' className='text-xs font-normal text-muted-foreground'>
-              {DEFAULT_ENTITY}
-            </Badge>
-            <Badge
-              variant='outline'
-              className={
-                rentPublished
-                  ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-500/10 font-mono text-xs text-amber-700 dark:text-amber-300'
-              }
-            >
-              {rentPublished ? '当前口径 v2' : '当前口径 v1 · 1 批待分摊'}
-            </Badge>
+            <span className='inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
+              <StatusDot
+                tone={rentPublished ? 'success' : 'warning'}
+                label={`${DEFAULT_PERIOD} · ${rentPublished ? '口径 v2' : '口径 v1 · 1 批待分摊'}`}
+                className='font-mono'
+              />
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  className='inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                  aria-label='费用分摊口径说明'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom' className='max-w-xs space-y-1 text-xs'>
+                <p>核算主体：{DEFAULT_ENTITY}</p>
+                <p>
+                  费用分摊发布属管理分析口径，不自动生成 ERP 总账凭证；已发布批次锁定防重复扣费。
+                </p>
+              </TooltipContent>
+            </Tooltip>
           </div>
 
           <div className='flex flex-wrap items-center gap-2'>
@@ -124,6 +138,6 @@ function FeeAllocationPage() {
           onResolveUnmapped={resolveUnmapped}
         />
       </Main>
-    </>
+    </TooltipProvider>
   )
 }

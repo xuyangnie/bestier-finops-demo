@@ -4,20 +4,16 @@ import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   AlertTriangle,
   ArrowUpRight,
-  CheckCircle2,
   Eye,
-  FileCheck2,
   FileSpreadsheet,
+  HelpCircle,
   MoreHorizontal,
   RefreshCw,
   Search as SearchIcon,
-  ShieldAlert,
   ShieldCheck,
   Upload,
-  XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -38,6 +34,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -66,7 +63,7 @@ import {
   type RawBillCategory,
 } from './data'
 import { ReconDatePicker, formatYmd } from './components/recon-date-picker'
-import { formatUsd, getChannelBadgeClass } from './utils'
+import { formatUsd } from './utils'
 
 const BILL_CATEGORY_TABS: RawBillCategory[] = [
   '内部业务账单',
@@ -83,7 +80,6 @@ type BillColumnKey =
   | 'rowCount'
   | 'amount'
   | 'receivedAt'
-  | 'integrity'
   | 'gateStatus'
 
 const BILL_COLUMN_LABELS: Record<BillColumnKey, string> = {
@@ -93,7 +89,6 @@ const BILL_COLUMN_LABELS: Record<BillColumnKey, string> = {
   rowCount: '明细行数',
   amount: '账单金额',
   receivedAt: '接收时间',
-  integrity: '完整性校验',
   gateStatus: '门禁状态',
 }
 
@@ -111,7 +106,6 @@ export function BillsPage() {
     rowCount: true,
     amount: true,
     receivedAt: false,
-    integrity: true,
     gateStatus: true,
   })
 
@@ -216,60 +210,60 @@ export function BillsPage() {
           </div>
         </div>
 
-        {/* Compact Integrity Gate Summary Strip */}
-        <div className='flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-4 py-2.5 text-sm'>
-          <div className='flex items-center gap-1.5'>
-            <FileCheck2 className='h-4 w-4 text-primary' />
-            <span className='text-muted-foreground'>已收齐账单</span>
-            <span className='font-mono font-semibold tabular-nums'>
-              {totalCount} 份
-            </span>
+        {/* Single-Line Compact Integrity Gate Summary Strip */}
+        <TooltipProvider delayDuration={150}>
+          <div className='flex items-center justify-between gap-4 overflow-x-auto whitespace-nowrap rounded-lg border bg-muted/30 px-4 py-2 text-xs'>
+            <div className='flex items-center gap-4'>
+              <div className='flex items-center gap-1.5'>
+                <span className='text-muted-foreground'>已收齐账单</span>
+                <span className='font-mono font-semibold tabular-nums'>
+                  {totalCount} 份
+                </span>
+              </div>
+
+              <Separator orientation='vertical' className='h-3.5' />
+
+              <div className='flex items-center gap-1.5'>
+                <span className='text-muted-foreground'>完整性校验通过率</span>
+                <span className='font-mono font-semibold tabular-nums'>
+                  {passRate.toFixed(1)}%
+                </span>
+                <span className='text-muted-foreground tabular-nums'>
+                  ({passedCount}/{totalCount})
+                </span>
+              </div>
+
+              <Separator orientation='vertical' className='h-3.5' />
+
+              <div className='flex items-center gap-1.5'>
+                <StatusDot
+                  tone={blockedCount > 0 ? 'danger' : 'success'}
+                  label={
+                    blockedCount > 0
+                      ? `门禁拦截 ${blockedCount} 份（Wayfair DSV · Schema 变更）`
+                      : '门禁拦截 0 份'
+                  }
+                />
+              </div>
+            </div>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  className='inline-flex shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground'
+                  aria-label='门禁校验规则说明'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                  <span>门禁规则</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='left' className='max-w-xs text-xs leading-relaxed'>
+                对账前 4 项完整性校验门禁：文件齐全 · 去重校验 · 明细=汇总校验 · Schema 字段解析。4/4 全部通过后自动放行至对账引擎，任一项失败即拦截入仓。
+              </TooltipContent>
+            </Tooltip>
           </div>
-
-          <Separator orientation='vertical' className='hidden h-4 sm:block' />
-
-          <div className='flex items-center gap-1.5'>
-            <ShieldCheck className='h-4 w-4 text-emerald-600 dark:text-emerald-400' />
-            <span className='text-muted-foreground'>完整性校验通过率</span>
-            <span className='font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400'>
-              {passRate.toFixed(1)}%
-            </span>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              ({passedCount}/{totalCount})
-            </span>
-          </div>
-
-          <Separator orientation='vertical' className='hidden h-4 sm:block' />
-
-          <div className='flex items-center gap-1.5'>
-            <ShieldAlert
-              className={`h-4 w-4 ${
-                blockedCount > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
-            />
-            <span className='text-muted-foreground'>门禁拦截账单</span>
-            <span
-              className={`font-mono font-semibold tabular-nums ${
-                blockedCount > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
-            >
-              {blockedCount}
-            </span>
-            {blockedCount > 0 && (
-              <span className='text-xs text-rose-700 dark:text-rose-300'>
-                （Wayfair DSV · Schema 变更拦截）
-              </span>
-            )}
-          </div>
-
-          <span className='ms-auto hidden text-xs text-muted-foreground tabular-nums lg:inline'>
-            门禁规则：文件齐全 · 去重 · 明细=汇总 · Schema
-          </span>
-        </div>
+        </TooltipProvider>
 
         {/* Scenario Tabs, Date Query, Search & Column View Toggle */}
         <div className='space-y-4'>
@@ -351,9 +345,8 @@ export function BillsPage() {
                       <TableHead className='text-right'>账单金额</TableHead>
                     )}
                     {visibleCols.receivedAt && <TableHead>接收时间</TableHead>}
-                    {visibleCols.integrity && <TableHead>完整性校验</TableHead>}
                     {visibleCols.gateStatus && <TableHead>门禁状态</TableHead>}
-                    <TableHead className='text-right'>操作</TableHead>
+                    <TableHead className='w-[56px] text-right'>操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -362,7 +355,7 @@ export function BillsPage() {
                       (c) => c.passed
                     ).length
                     const totalChecks = bill.checks.length
-                    const allPassed = passedChecks === totalChecks
+                    const isPassed = bill.gateStatus === 'passed'
                     return (
                       <TableRow
                         key={bill.id}
@@ -387,63 +380,60 @@ export function BillsPage() {
                           </Tooltip>
                         </TableCell>
                         {visibleCols.ingestSource && (
-                          <TableCell className='text-xs text-muted-foreground'>
+                          <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
                             {bill.ingestSource}
                           </TableCell>
                         )}
                         {visibleCols.channel && (
-                          <TableCell>
+                          <TableCell className='whitespace-nowrap'>
                             <div className='flex items-center gap-1.5'>
                               <span className='text-xs'>{bill.channelName}</span>
-                              <Badge
-                                variant='outline'
-                                className={`text-[10px] ${getChannelBadgeClass(bill.channelMode)}`}
-                              >
+                              <span className='text-[11px] text-muted-foreground'>
                                 {bill.channelMode}
-                              </Badge>
+                              </span>
                             </div>
                           </TableCell>
                         )}
                         {visibleCols.scenario && (
-                          <TableCell className='text-xs text-muted-foreground'>
+                          <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
                             {bill.scenario}
                           </TableCell>
                         )}
                         {visibleCols.rowCount && (
-                          <TableCell className='text-right font-mono text-xs tabular-nums'>
+                          <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
                             {bill.rowCount.toLocaleString('en-US')}
                           </TableCell>
                         )}
                         {visibleCols.amount && (
-                          <TableCell className='text-right font-mono text-xs font-semibold tabular-nums'>
+                          <TableCell className='whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums'>
                             {formatUsd(bill.totalAmountUsd)}
                           </TableCell>
                         )}
                         {visibleCols.receivedAt && (
-                          <TableCell className='font-mono text-xs text-muted-foreground tabular-nums'>
+                          <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums'>
                             {bill.receivedAt}
                           </TableCell>
                         )}
-                        {visibleCols.integrity && (
-                          <TableCell onClick={(e) => e.stopPropagation()}>
+                        {visibleCols.gateStatus && (
+                          <TableCell
+                            className='whitespace-nowrap'
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Badge
-                                  variant='outline'
-                                  className={
-                                    allPassed
-                                      ? 'cursor-default border-emerald-500/30 bg-emerald-500/10 text-[11px] font-normal text-emerald-700 dark:text-emerald-300'
-                                      : 'cursor-default border-rose-500/30 bg-rose-500/10 text-[11px] font-medium text-rose-700 dark:text-rose-300'
-                                  }
-                                >
-                                  {allPassed ? (
-                                    <CheckCircle2 className='mr-1 h-3 w-3' />
+                                <span className='inline-flex cursor-default'>
+                                  {isPassed ? (
+                                    <StatusDot
+                                      tone='success'
+                                      label={`已放行 (${passedChecks}/${totalChecks})`}
+                                    />
                                   ) : (
-                                    <XCircle className='mr-1 h-3 w-3' />
+                                    <StatusDot
+                                      tone='danger'
+                                      label={`门禁拦截 (${passedChecks}/${totalChecks})`}
+                                    />
                                   )}
-                                  {passedChecks}/{totalChecks}{' '}
-                                  {allPassed ? '通过' : '拦截'}
-                                </Badge>
+                                </span>
                               </TooltipTrigger>
                               <TooltipContent
                                 side='top'
@@ -476,25 +466,6 @@ export function BillsPage() {
                                 )}
                               </TooltipContent>
                             </Tooltip>
-                          </TableCell>
-                        )}
-                        {visibleCols.gateStatus && (
-                          <TableCell>
-                            {bill.gateStatus === 'passed' ? (
-                              <Badge
-                                variant='outline'
-                                className='border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300'
-                              >
-                                已放行对账
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant='outline'
-                                className='border-rose-500/30 bg-rose-500/10 text-[11px] text-rose-700 dark:text-rose-300'
-                              >
-                                门禁拦截
-                              </Badge>
-                            )}
                           </TableCell>
                         )}
                         <TableCell
@@ -588,35 +559,21 @@ export function BillsPage() {
           if (!open) setSelectedBillId(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           {selectedBill && (
             <>
               <SheetHeader className='border-b px-6 py-4 pe-12'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <Badge
-                    variant='outline'
-                    className={getChannelBadgeClass(selectedBill.channelMode)}
-                  >
+                <div className='flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground'>
+                  <span className='font-medium text-foreground'>
                     {selectedBill.channelName} · {selectedBill.channelMode}
-                  </Badge>
-                  <Badge variant='secondary'>{selectedBill.scenario}</Badge>
+                  </span>
+                  <span>·</span>
+                  <span>{selectedBill.scenario}</span>
+                  <span>·</span>
                   {selectedBill.gateStatus === 'passed' ? (
-                    <Badge
-                      variant='outline'
-                      className='border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    >
-                      门禁已放行
-                    </Badge>
+                    <StatusDot tone='success' label='门禁已放行' />
                   ) : (
-                    <Badge
-                      variant='outline'
-                      className='border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                    >
-                      门禁拦截
-                    </Badge>
+                    <StatusDot tone='danger' label='门禁拦截' />
                   )}
                 </div>
                 <SheetTitle className='mt-2 font-mono text-lg'>
@@ -674,21 +631,9 @@ export function BillsPage() {
                             {chk.label}
                           </span>
                           {chk.passed ? (
-                            <Badge
-                              variant='outline'
-                              className='border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300'
-                            >
-                              <CheckCircle2 className='mr-1 h-3 w-3' />
-                              通过
-                            </Badge>
+                            <StatusDot tone='success' label='通过' />
                           ) : (
-                            <Badge
-                              variant='outline'
-                              className='border-rose-500/30 bg-rose-500/10 text-[11px] text-rose-700 dark:text-rose-300'
-                            >
-                              <XCircle className='mr-1 h-3 w-3' />
-                              拦截
-                            </Badge>
+                            <StatusDot tone='danger' label='拦截' />
                           )}
                         </div>
                         <p className='mt-2 text-xs leading-relaxed text-muted-foreground'>

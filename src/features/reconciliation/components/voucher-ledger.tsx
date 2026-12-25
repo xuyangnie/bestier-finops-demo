@@ -24,7 +24,6 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -51,6 +50,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot, type StatusDotTone } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -66,7 +66,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { formatUsd, getChannelBadgeClass } from '../utils'
+import { formatUsd } from '../utils'
 import {
   type AccountingPeriodStatus,
   type ErpDeliveryStatus,
@@ -96,39 +96,48 @@ type LedgerStatusFilter =
   | 'delivery_issue'
   | 'posted'
 
-type DetailTabKey = 'entries' | 'evidences' | 'flow' | 'sources'
+type DetailTabKey = 'entries' | 'evidences' | 'flow'
 
 interface ColumnVisibility {
-  postingDate: boolean
+  bizDate: boolean
   channel: boolean
-  voucherType: boolean
   summary: boolean
   amount: boolean
   progress: boolean
-  erpRef: boolean
+  postingDate: boolean
+  voucherType: boolean
   diff: boolean
+  erpVoucherId: boolean
+  officialVoucherNo: boolean
+  periodStatus: boolean
 }
 
 const DEFAULT_COLUMNS: ColumnVisibility = {
-  postingDate: true,
+  bizDate: true,
   channel: true,
-  voucherType: true,
   summary: true,
   amount: true,
   progress: true,
-  erpRef: true,
-  diff: true,
+  postingDate: false,
+  voucherType: false,
+  diff: false,
+  erpVoucherId: false,
+  officialVoucherNo: false,
+  periodStatus: false,
 }
 
 const COLUMN_LABELS: Record<keyof ColumnVisibility, string> = {
-  postingDate: '入账日期',
+  bizDate: '业务日期',
   channel: '渠道',
-  voucherType: '类型',
   summary: '摘要',
-  amount: '借贷金额 (USD)',
+  amount: '原币金额',
   progress: '当前进度',
-  erpRef: 'ERP 标识',
+  postingDate: '入账日期',
+  voucherType: '凭证类型',
   diff: '关联差异',
+  erpVoucherId: 'ERP ID',
+  officialVoucherNo: '正式凭证字号',
+  periodStatus: '期间状态',
 }
 
 const STATUS_FILTER_LABELS: Record<LedgerStatusFilter, string> = {
@@ -145,148 +154,150 @@ function nowTimestamp(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-function getUnifiedProgressBadge(voucher: LedgerVoucher): {
+function getUnifiedProgressStatus(voucher: LedgerVoucher): {
   label: string
-  className: string
+  detailLabel: string
+  tone: StatusDotTone
 } {
   if (voucher.periodStatus === '关闭') {
     return {
       label: '期间已关闭',
-      className:
-        'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+      detailLabel: '历史期间已关账，禁止覆盖改写',
+      tone: 'neutral',
     }
   }
   if (voucher.erpPostingStatus === '已冲销') {
     return {
       label: '已冲销',
-      className:
-        'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+      detailLabel: '原凭证已反向冲销',
+      tone: 'neutral',
     }
   }
   if (voucher.erpPostingStatus === '已记账') {
     return {
       label: '已核实记账',
-      className:
-        'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+      detailLabel: voucher.officialVoucherNo
+        ? `已核实正式字号 ${voucher.officialVoucherNo}`
+        : '财务已核实 ERP 正式记账',
+      tone: 'success',
     }
   }
   if (voucher.deliveryStatus === '结果未知') {
     return {
-      label: '结果未知 · 需查原请求',
-      className:
-        'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+      label: '结果未知',
+      detailLabel: '结果未知 · 需按原请求号查询 ERP 落单结果',
+      tone: 'danger',
     }
   }
   if (voucher.deliveryStatus === '失败') {
     return {
       label: '推送失败',
-      className:
-        'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+      detailLabel: 'ERP 推送失败，请检查回执后重试',
+      tone: 'danger',
     }
   }
   if (voucher.deliveryStatus === '发送中') {
     return {
       label: '发送中',
-      className:
-        'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+      detailLabel: '异步推送中，等待 ERP 回执',
+      tone: 'info',
     }
   }
   if (voucher.deliveryStatus === '已接收') {
     return {
-      label: 'ERP 已创建 · 待核实',
-      className:
-        'border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300',
+      label: '待核实记账',
+      detailLabel: 'ERP 接口已创建 · 待财务核实正式记账',
+      tone: 'info',
     }
   }
   if (voucher.platformStatus === '已作废') {
     return {
       label: '已作废',
-      className:
-        'border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-400',
+      detailLabel: '平台草稿已作废',
+      tone: 'neutral',
     }
   }
   if (voucher.platformStatus === '已退回') {
     return {
       label: '已退回',
-      className:
-        'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      detailLabel: '审核退回，待修订后重新提交',
+      tone: 'warning',
     }
   }
   if (voucher.platformStatus === '已审核') {
     return {
-      label: '已审核 · 待推送',
-      className:
-        'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+      label: '已审核待推',
+      detailLabel: '平台审核已通过，可推送至财务 ERP',
+      tone: 'info',
     }
   }
   if (voucher.platformStatus === '待审核') {
     return {
       label: '待审核',
-      className:
-        'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      detailLabel: '待财务主管平台审核',
+      tone: 'warning',
     }
   }
   return {
     label: '草稿',
-    className:
-      'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+    detailLabel: '凭证草稿，待平台审核',
+    tone: 'neutral',
   }
 }
 
-function getPlatformStatusClass(status: PlatformAuditStatus): string {
+function getPlatformStatusTone(status: PlatformAuditStatus): StatusDotTone {
   switch (status) {
     case '已审核':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '待审核':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
     case '已退回':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
     case '草稿':
     case '已作废':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
+      return 'neutral'
   }
 }
 
-function getDeliveryStatusClass(status: ErpDeliveryStatus): string {
+function getDeliveryStatusTone(status: ErpDeliveryStatus): StatusDotTone {
   switch (status) {
     case '已接收':
-      return 'border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300'
     case '发送中':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+      return 'info'
     case '结果未知':
     case '失败':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
     case '未推送':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
+      return 'neutral'
   }
 }
 
-function getErpPostingStatusClass(status: ErpPostingStatus): string {
+function getErpPostingStatusTone(status: ErpPostingStatus): StatusDotTone {
   switch (status) {
     case '已记账':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '已冲销':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
+      return 'neutral'
     case '未确认':
     case '未记账':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
   }
 }
 
-function getPeriodStatusClass(status: AccountingPeriodStatus): string {
+function getPeriodStatusTone(status: AccountingPeriodStatus): StatusDotTone {
   switch (status) {
     case '开放':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '关闭':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'neutral'
     case '状态未知':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
   }
 }
 
-function formatOpenDiffLabel(voucher: LedgerVoucher): {
+function formatOpenDiffInfo(voucher: LedgerVoucher): {
   text: string
-  className: string
+  tone: StatusDotTone
 } | null {
   if (
     !voucher.openDiffAmountUsd ||
@@ -303,21 +314,18 @@ function formatOpenDiffLabel(voucher: LedgerVoucher): {
   if (voucher.openDiffDirection === '多收暂收') {
     return {
       text: `多收 ${amt}${statusSuffix}`,
-      className:
-        'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      tone: 'warning',
     }
   }
   if (voucher.openDiffDirection === '剩余应收') {
     return {
       text: `少收 ${amt}${statusSuffix}`,
-      className:
-        'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+      tone: 'danger',
     }
   }
   return {
     text: `争议 ${amt}${statusSuffix}`,
-    className:
-      'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
+    tone: 'warning',
   }
 }
 
@@ -801,12 +809,17 @@ export function VoucherLedger({
           </DropdownMenu>
         </div>
 
-        {/* 主表格：严格单行原子列 */}
-        <div className='rounded-md border'>
+        {/* 主表格：默认 7 列，1440px 零横向溢出，无固定列遮挡 */}
+        <div className='rounded-md border bg-card'>
           <Table>
             <TableHeader>
               <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                <TableHead className='whitespace-nowrap'>凭证号</TableHead>
+                <TableHead className='whitespace-nowrap'>
+                  草稿号 / 凭证号
+                </TableHead>
+                {visibleCols.bizDate && (
+                  <TableHead className='whitespace-nowrap'>业务日期</TableHead>
+                )}
                 {visibleCols.postingDate && (
                   <TableHead className='whitespace-nowrap'>入账日期</TableHead>
                 )}
@@ -814,26 +827,34 @@ export function VoucherLedger({
                   <TableHead className='whitespace-nowrap'>渠道</TableHead>
                 )}
                 {visibleCols.voucherType && (
-                  <TableHead className='whitespace-nowrap'>类型</TableHead>
+                  <TableHead className='whitespace-nowrap'>凭证类型</TableHead>
                 )}
                 {visibleCols.summary && (
                   <TableHead className='whitespace-nowrap'>摘要</TableHead>
                 )}
                 {visibleCols.amount && (
                   <TableHead className='whitespace-nowrap text-right'>
-                    借贷金额 (USD)
+                    原币金额 (USD)
                   </TableHead>
                 )}
                 {visibleCols.progress && (
                   <TableHead className='whitespace-nowrap'>当前进度</TableHead>
                 )}
-                {visibleCols.erpRef && (
-                  <TableHead className='whitespace-nowrap'>ERP 标识</TableHead>
+                {visibleCols.erpVoucherId && (
+                  <TableHead className='whitespace-nowrap'>ERP ID</TableHead>
+                )}
+                {visibleCols.officialVoucherNo && (
+                  <TableHead className='whitespace-nowrap'>
+                    正式凭证字号
+                  </TableHead>
+                )}
+                {visibleCols.periodStatus && (
+                  <TableHead className='whitespace-nowrap'>期间状态</TableHead>
                 )}
                 {visibleCols.diff && (
                   <TableHead className='whitespace-nowrap'>关联差异</TableHead>
                 )}
-                <TableHead className='sticky right-0 w-[56px] whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'>
+                <TableHead className='w-[64px] whitespace-nowrap text-right'>
                   操作
                 </TableHead>
               </TableRow>
@@ -842,7 +863,7 @@ export function VoucherLedger({
               {filteredVouchers.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={10}
+                    colSpan={13}
                     className='h-24 text-center text-sm text-muted-foreground'
                   >
                     未找到符合条件的凭证记录
@@ -850,13 +871,8 @@ export function VoucherLedger({
                 </TableRow>
               ) : (
                 filteredVouchers.map((voucher) => {
-                  const progress = getUnifiedProgressBadge(voucher)
-                  const diffInfo = formatOpenDiffLabel(voucher)
-                  const erpDisplay = voucher.officialVoucherNo
-                    ? voucher.officialVoucherNo
-                    : voucher.erpVoucherId
-                      ? `ERP ID ${voucher.erpVoucherId}`
-                      : '—'
+                  const progress = getUnifiedProgressStatus(voucher)
+                  const diffInfo = formatOpenDiffInfo(voucher)
                   const isClosedOrPosted =
                     voucher.periodStatus === '关闭' ||
                     voucher.erpPostingStatus === '已记账'
@@ -888,8 +904,13 @@ export function VoucherLedger({
                       <TableCell className='whitespace-nowrap font-mono text-xs font-medium text-primary'>
                         {voucher.voucherNo}
                       </TableCell>
+                      {visibleCols.bizDate && (
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums'>
+                          {voucher.bizDate}
+                        </TableCell>
+                      )}
                       {visibleCols.postingDate && (
-                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums'>
                           {voucher.postingDate}
                         </TableCell>
                       )}
@@ -904,16 +925,16 @@ export function VoucherLedger({
                         </TableCell>
                       )}
                       {visibleCols.summary && (
-                        <TableCell className='max-w-[240px] whitespace-nowrap text-xs'>
+                        <TableCell className='max-w-[220px] whitespace-nowrap text-xs'>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className='block max-w-[240px] truncate'>
+                              <span className='block max-w-[220px] truncate text-foreground'>
                                 {voucher.summary}
                               </span>
                             </TooltipTrigger>
                             <TooltipContent
                               side='top'
-                              className='max-w-sm text-xs'
+                              className='max-w-sm text-xs leading-relaxed'
                             >
                               {voucher.summary}
                             </TooltipContent>
@@ -927,41 +948,63 @@ export function VoucherLedger({
                       )}
                       {visibleCols.progress && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={cn(
-                              'whitespace-nowrap font-normal',
-                              progress.className
-                            )}
-                          >
-                            {progress.label}
-                          </Badge>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className='inline-flex cursor-default'>
+                                <StatusDot
+                                  tone={progress.tone}
+                                  label={progress.label}
+                                />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent
+                              side='top'
+                              className='max-w-xs space-y-0.5 text-xs'
+                            >
+                              <div>{progress.detailLabel}</div>
+                              {voucher.erpVoucherId && (
+                                <div className='font-mono text-[11px] text-muted-foreground'>
+                                  ERP ID: {voucher.erpVoucherId}
+                                </div>
+                              )}
+                            </TooltipContent>
+                          </Tooltip>
                         </TableCell>
                       )}
-                      {visibleCols.erpRef && (
+                      {visibleCols.erpVoucherId && (
                         <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
-                          {erpDisplay}
+                          {voucher.erpVoucherId
+                            ? `ID ${voucher.erpVoucherId}`
+                            : '—'}
+                        </TableCell>
+                      )}
+                      {visibleCols.officialVoucherNo && (
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                          {voucher.officialVoucherNo ?? '—'}
+                        </TableCell>
+                      )}
+                      {visibleCols.periodStatus && (
+                        <TableCell className='whitespace-nowrap'>
+                          <StatusDot
+                            tone={getPeriodStatusTone(voucher.periodStatus)}
+                            label={`${voucher.period} · ${voucher.periodStatus}`}
+                          />
                         </TableCell>
                       )}
                       {visibleCols.diff && (
                         <TableCell className='whitespace-nowrap text-xs'>
                           {diffInfo ? (
-                            <Badge
-                              variant='outline'
-                              className={cn(
-                                'whitespace-nowrap font-normal',
-                                diffInfo.className
-                              )}
-                            >
-                              {diffInfo.text}
-                            </Badge>
+                            <StatusDot
+                              tone={diffInfo.tone}
+                              label={diffInfo.text}
+                            />
                           ) : (
                             <span className='text-muted-foreground'>—</span>
                           )}
                         </TableCell>
                       )}
                       <TableCell
-                        className='sticky right-0 whitespace-nowrap bg-card text-right shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.12)]'
+                        className='w-[64px] whitespace-nowrap text-right'
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>
@@ -1043,10 +1086,7 @@ export function VoucherLedger({
             if (!open) onSelectVoucherId(null)
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedVoucher && (
               <VoucherDetailContent
                 key={selectedVoucher.id}
@@ -1115,7 +1155,7 @@ function VoucherDetailContent({
 
   const handleEntryRowClick = (entry: VoucherEntryLine) => {
     setFocusedEntry(entry)
-    setActiveDetailTab('sources')
+    setActiveDetailTab('evidences')
   }
 
   const handleRejectSubmit = () => {
@@ -1125,616 +1165,559 @@ function VoucherDetailContent({
     }
   }
 
+  const unifiedProgress = getUnifiedProgressStatus(selectedVoucher)
+  const openDiffInfo = formatOpenDiffInfo(selectedVoucher)
+
   return (
     <>
-                {/* Header */}
-                <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <SheetTitle className='font-mono text-base'>
-                      {selectedVoucher.voucherNo}
-                    </SheetTitle>
-                    <Badge
-                      variant='outline'
-                      className={getChannelBadgeClass(
-                        selectedVoucher.channelMode
-                      )}
-                    >
-                      {selectedVoucher.channel} · {selectedVoucher.channelMode}
-                    </Badge>
-                    <Badge variant='secondary' className='font-normal'>
-                      {selectedVoucher.voucherType}
-                    </Badge>
-                    {formatOpenDiffLabel(selectedVoucher) && (
-                      <Badge
-                        variant='outline'
-                        className={cn(
-                          'font-normal',
-                          formatOpenDiffLabel(selectedVoucher)?.className
-                        )}
-                      >
-                        {formatOpenDiffLabel(selectedVoucher)?.text}
-                      </Badge>
-                    )}
+      {/* Header */}
+      <SheetHeader className='border-b px-6 py-4 pe-12'>
+        <div className='flex flex-wrap items-center gap-2.5'>
+          <SheetTitle className='font-mono text-base'>
+            {selectedVoucher.voucherNo}
+          </SheetTitle>
+          <StatusDot
+            tone={unifiedProgress.tone}
+            label={unifiedProgress.label}
+          />
+          <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
+            {selectedVoucher.channel} · {selectedVoucher.channelMode}
+          </span>
+          <span className='rounded bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground'>
+            {selectedVoucher.voucherType}
+          </span>
+          {openDiffInfo && (
+            <StatusDot tone={openDiffInfo.tone} label={openDiffInfo.text} />
+          )}
+        </div>
+        <SheetDescription className='text-xs'>
+          {selectedVoucher.summary}
+        </SheetDescription>
+      </SheetHeader>
+
+      {/* L3 抽屉内 Tabs：抬头与借贷分录 | 原始依据 | 流转与 ERP 回执 */}
+      <Tabs
+        value={activeDetailTab}
+        onValueChange={(v) => setActiveDetailTab(v as DetailTabKey)}
+        className='flex flex-1 flex-col overflow-hidden'
+      >
+        <div className='border-b bg-muted/20 px-6 py-2'>
+          <TabsList className='grid w-full max-w-lg grid-cols-3'>
+            <TabsTrigger value='entries' className='gap-1.5 text-xs'>
+              <Layers className='h-3.5 w-3.5' />
+              抬头与借贷分录 ({selectedVoucher.entries.length})
+            </TabsTrigger>
+            <TabsTrigger value='evidences' className='gap-1.5 text-xs'>
+              <FileText className='h-3.5 w-3.5' />
+              原始依据 ({selectedVoucher.evidences.length + selectedVoucher.sourceSamples.length})
+            </TabsTrigger>
+            <TabsTrigger value='flow' className='gap-1.5 text-xs'>
+              <History className='h-3.5 w-3.5' />
+              流转与 ERP 回执 ({selectedVoucher.flowLogs.length})
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <div className='flex-1 overflow-y-auto px-6 py-5'>
+          {/* L3 Tab 1: 抬头与借贷分录 */}
+          <TabsContent value='entries' className='mt-0 space-y-5'>
+            {/* 四维状态条（完整分开展示，去胶囊化） */}
+            <div className='space-y-2.5'>
+              <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+                <div className='rounded-md border bg-muted/20 p-3'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    1. 平台审核
                   </div>
-                  <SheetDescription className='text-xs'>
-                    {selectedVoucher.summary}
-                  </SheetDescription>
-                </SheetHeader>
-
-                {/* Body */}
-                <div className='flex-1 space-y-5 overflow-y-auto px-6 py-5'>
-                  {/* 1. 顶部四维状态条（完整分开展示） */}
-                  <div className='space-y-2.5'>
-                    <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-                      <div className='rounded-md border bg-muted/20 p-3'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          1. 平台审核
-                        </div>
-                        <div className='mt-1.5'>
-                          <Badge
-                            variant='outline'
-                            className={getPlatformStatusClass(
-                              selectedVoucher.platformStatus
-                            )}
-                          >
-                            {selectedVoucher.platformStatus}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className='rounded-md border bg-muted/20 p-3'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          2. 接口交付
-                        </div>
-                        <div className='mt-1.5'>
-                          <Badge
-                            variant='outline'
-                            className={getDeliveryStatusClass(
-                              selectedVoucher.deliveryStatus
-                            )}
-                          >
-                            {selectedVoucher.deliveryStatus}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className='rounded-md border bg-muted/20 p-3'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          3. ERP 记账
-                        </div>
-                        <div className='mt-1.5'>
-                          <Badge
-                            variant='outline'
-                            className={getErpPostingStatusClass(
-                              selectedVoucher.erpPostingStatus
-                            )}
-                          >
-                            {selectedVoucher.erpPostingStatus}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className='rounded-md border bg-muted/20 p-3'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          4. 会计期间 ({selectedVoucher.period})
-                        </div>
-                        <div className='mt-1.5'>
-                          <Badge
-                            variant='outline'
-                            className={getPeriodStatusClass(
-                              selectedVoucher.periodStatus
-                            )}
-                          >
-                            {selectedVoucher.periodStatus}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-
-                    {selectedVoucher.periodStatus === '关闭' && (
-                      <div className='flex items-start gap-2.5 rounded-md border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200'>
-                        <ShieldAlert className='mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400' />
-                        <div>
-                          <span className='font-semibold'>
-                            历史期间已关闭：
-                          </span>
-                          期间 {selectedVoucher.period}{' '}
-                          已关账，严禁覆盖改写原凭证，只能通过「发起调整 / 冲销」在当前开放期间处理。
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedVoucher.deliveryStatus === '结果未知' && (
-                      <div className='flex items-start gap-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200'>
-                        <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400' />
-                        <div>
-                          <span className='font-semibold'>
-                            接口回执超时（结果未知）：
-                          </span>
-                          严禁直接重推以防重复生成凭证，请使用原请求编号{' '}
-                          <span className='font-mono font-medium'>
-                            {selectedVoucher.tradeId}
-                          </span>{' '}
-                          查询 ERP 落单结果。
-                        </div>
-                      </div>
-                    )}
+                  <div className='mt-1.5'>
+                    <StatusDot
+                      tone={getPlatformStatusTone(
+                        selectedVoucher.platformStatus
+                      )}
+                      label={selectedVoucher.platformStatus}
+                    />
                   </div>
-
-                  {/* 2. 独立标识区：明确区分「ERP 新增成功」与「财务核实已记账」 */}
-                  <div className='rounded-md border bg-card p-3.5'>
-                    <div className='mb-2.5 flex flex-wrap items-center justify-between gap-2'>
-                      <span className='text-xs font-semibold'>
-                        ERP 交付与正式记账标识（严格分离）
-                      </span>
-                      <span className='text-[11px] text-muted-foreground'>
-                        接口返回 ERP ID ≠ 财务核实正式记账
-                      </span>
-                    </div>
-                    <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
-                      <div className='rounded border bg-muted/20 px-3 py-2'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          请求编号 (tradeId)
-                        </div>
-                        <div className='mt-1 font-mono text-xs font-medium'>
-                          {selectedVoucher.tradeId ?? '—（尚未推送）'}
-                        </div>
-                      </div>
-                      <div className='rounded border bg-muted/20 px-3 py-2'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          ERP 凭证 ID (erpVoucherId · 接口新增)
-                        </div>
-                        <div className='mt-1 font-mono text-xs font-medium'>
-                          {selectedVoucher.erpVoucherId
-                            ? `ID ${selectedVoucher.erpVoucherId}`
-                            : '—'}
-                        </div>
-                      </div>
-                      <div className='rounded border bg-muted/20 px-3 py-2'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          正式凭证字号 (officialVoucherNo · 财务核实)
-                        </div>
-                        <div className='mt-1 font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400'>
-                          {selectedVoucher.officialVoucherNo ?? '—（待财务核实）'}
-                        </div>
-                      </div>
-                    </div>
-                    {selectedVoucher.erpReceiptNote && (
-                      <p className='mt-2.5 text-xs text-muted-foreground'>
-                        回执说明：{selectedVoucher.erpReceiptNote}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* 3. 凭证抬头 */}
-                  <div className='rounded-md border p-3.5'>
-                    <div className='mb-2.5 text-xs font-semibold'>凭证抬头</div>
-                    <div className='grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-4'>
-                      <div>
-                        <div className='text-[11px] text-muted-foreground'>
-                          法人主体
-                        </div>
-                        <div className='mt-0.5 font-medium'>
-                          {selectedVoucher.entity}
-                        </div>
-                      </div>
-                      <div>
-                        <div className='text-[11px] text-muted-foreground'>
-                          账套
-                        </div>
-                        <div className='mt-0.5 font-medium'>
-                          {selectedVoucher.ledgerBook}
-                        </div>
-                      </div>
-                      <div>
-                        <div className='text-[11px] text-muted-foreground'>
-                          会计期间 / 入账日期
-                        </div>
-                        <div className='mt-0.5 font-mono'>
-                          {selectedVoucher.period} /{' '}
-                          {selectedVoucher.postingDate}
-                        </div>
-                      </div>
-                      <div>
-                        <div className='text-[11px] text-muted-foreground'>
-                          凭证类型
-                        </div>
-                        <div className='mt-0.5 font-medium'>
-                          {selectedVoucher.voucherType}
-                        </div>
-                      </div>
-                      <div className='sm:col-span-2'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          币种与汇率来源
-                        </div>
-                        <div className='mt-0.5'>
-                          {selectedVoucher.currency}（汇率{' '}
-                          {selectedVoucher.exchangeRate.toFixed(2)} ·{' '}
-                          {selectedVoucher.rateSource}）
-                        </div>
-                      </div>
-                      <div className='sm:col-span-2'>
-                        <div className='text-[11px] text-muted-foreground'>
-                          制证规则版本
-                        </div>
-                        <div className='mt-0.5 font-mono'>
-                          {selectedVoucher.ruleVersion}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 4. 分层内容 Tabs：借贷分录 | 原始依据 | 流转记录 | 来源明细 */}
-                  <Tabs
-                    value={activeDetailTab}
-                    onValueChange={(v) =>
-                      setActiveDetailTab(v as DetailTabKey)
-                    }
-                  >
-                    <TabsList className='grid w-full grid-cols-4'>
-                      <TabsTrigger value='entries' className='gap-1.5 text-xs'>
-                        <Layers className='h-3.5 w-3.5' />
-                        借贷分录 ({selectedVoucher.entries.length})
-                      </TabsTrigger>
-                      <TabsTrigger
-                        value='evidences'
-                        className='gap-1.5 text-xs'
-                      >
-                        <FileText className='h-3.5 w-3.5' />
-                        原始依据 ({selectedVoucher.evidences.length})
-                      </TabsTrigger>
-                      <TabsTrigger value='flow' className='gap-1.5 text-xs'>
-                        <History className='h-3.5 w-3.5' />
-                        流转记录 ({selectedVoucher.flowLogs.length})
-                      </TabsTrigger>
-                      <TabsTrigger value='sources' className='gap-1.5 text-xs'>
-                        <FileSearch className='h-3.5 w-3.5' />
-                        来源明细 ({selectedVoucher.sourceSamples.length})
-                      </TabsTrigger>
-                    </TabsList>
-
-                    {/* Tab 1: 借贷分录 */}
-                    <TabsContent value='entries' className='mt-3 space-y-3'>
-                      <div className='flex items-center justify-between text-xs'>
-                        <span className='text-muted-foreground'>
-                          点击任意分录行可穿透查看「来源明细」
-                        </span>
-                        <Badge
-                          variant='outline'
-                          className={
-                            isBalanced
-                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                              : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                          }
-                        >
-                          <CheckCircle2 className='mr-1 h-3 w-3' />
-                          {isBalanced ? '借贷平衡校验通过' : '借贷不平'}
-                        </Badge>
-                      </div>
-
-                      <div className='rounded-md border'>
-                        <Table>
-                          <TableHeader>
-                            <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                              <TableHead className='whitespace-nowrap text-xs'>
-                                科目编码
-                              </TableHead>
-                              <TableHead className='whitespace-nowrap text-xs'>
-                                会计科目
-                              </TableHead>
-                              <TableHead className='whitespace-nowrap text-xs'>
-                                辅助核算
-                              </TableHead>
-                              <TableHead className='whitespace-nowrap text-xs'>
-                                摘要
-                              </TableHead>
-                              <TableHead className='whitespace-nowrap text-right text-xs'>
-                                借方 (USD)
-                              </TableHead>
-                              <TableHead className='whitespace-nowrap text-right text-xs'>
-                                贷方 (USD)
-                              </TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {selectedVoucher.entries.map((line) => (
-                              <TableRow
-                                key={line.id}
-                                onClick={() => handleEntryRowClick(line)}
-                                className='cursor-pointer hover:bg-muted/50'
-                                title='点击查看该分录行关联的来源明细'
-                              >
-                                <TableCell className='whitespace-nowrap font-mono text-xs'>
-                                  {line.accountCode}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap text-xs font-medium'>
-                                  {line.accountName}
-                                </TableCell>
-                                <TableCell className='text-xs text-muted-foreground'>
-                                  {line.auxiliary}
-                                </TableCell>
-                                <TableCell className='text-xs'>
-                                  {line.summary}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
-                                  {line.debitUsd > 0
-                                    ? formatUsd(line.debitUsd)
-                                    : '—'}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
-                                  {line.creditUsd > 0
-                                    ? formatUsd(line.creditUsd)
-                                    : '—'}
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                            <TableRow className='bg-muted/30 font-medium hover:bg-muted/30'>
-                              <TableCell colSpan={4} className='text-xs'>
-                                合计（借贷平衡）
-                              </TableCell>
-                              <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
-                                {formatUsd(selectedVoucher.totalDebitUsd)}
-                              </TableCell>
-                              <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
-                                {formatUsd(selectedVoucher.totalCreditUsd)}
-                              </TableCell>
-                            </TableRow>
-                          </TableBody>
-                        </Table>
-                      </div>
-
-                      {selectedVoucher.aiAdvisoryNote && (
-                        <div className='flex items-start gap-2.5 rounded-md border border-blue-500/25 bg-blue-500/5 px-3.5 py-2.5 text-xs'>
-                          <Sparkles className='mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400' />
-                          <div className='space-y-0.5'>
-                            <div className='font-medium text-blue-800 dark:text-blue-300'>
-                              AI 辅助说明（不参与过账校验）
-                            </div>
-                            <p className='text-muted-foreground'>
-                              {selectedVoucher.aiAdvisoryNote}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </TabsContent>
-
-                    {/* Tab 2: 原始依据 */}
-                    <TabsContent value='evidences' className='mt-3 space-y-2.5'>
-                      {selectedVoucher.missingEvidence && (
-                        <div className='flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200'>
-                          <AlertTriangle className='mt-0.5 h-3.5 w-3.5 shrink-0' />
-                          <span>缺失依据：{selectedVoucher.missingEvidence}</span>
-                        </div>
-                      )}
-
-                      <div className='rounded-md border'>
-                        <Table>
-                          <TableHeader>
-                            <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                              <TableHead className='text-xs'>依据类型</TableHead>
-                              <TableHead className='text-xs'>文件名称</TableHead>
-                              <TableHead className='text-xs'>单据编号</TableHead>
-                              <TableHead className='text-xs'>状态</TableHead>
-                              <TableHead className='text-right text-xs'>
-                                操作
-                              </TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {selectedVoucher.evidences.map((ev) => (
-                              <TableRow key={ev.id}>
-                                <TableCell className='whitespace-nowrap text-xs font-medium'>
-                                  {ev.type}
-                                </TableCell>
-                                <TableCell className='text-xs'>
-                                  {ev.name}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
-                                  {ev.refNo}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap'>
-                                  <Badge
-                                    variant='outline'
-                                    className={
-                                      ev.status === '齐备'
-                                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                        : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                    }
-                                  >
-                                    {ev.status}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap text-right'>
-                                  <div className='inline-flex items-center gap-1'>
-                                    <Button
-                                      variant='ghost'
-                                      size='sm'
-                                      className='h-7 gap-1 px-2 text-xs'
-                                      onClick={() =>
-                                        toast.info(`正在预览凭据：${ev.name}`, {
-                                          description: `类型：${ev.type} · 单据号：${ev.refNo}（演示模式）`,
-                                        })
-                                      }
-                                    >
-                                      <Eye className='h-3.5 w-3.5' />
-                                      预览凭据
-                                    </Button>
-                                    <Button
-                                      variant='ghost'
-                                      size='sm'
-                                      className='h-7 gap-1 px-2 text-xs'
-                                      onClick={() =>
-                                        toast.success(
-                                          `已触发原件下载（模拟）：${ev.name}`,
-                                          {
-                                            description:
-                                              '演示环境仅模拟下载提示，不生成本地文件。',
-                                          }
-                                        )
-                                      }
-                                    >
-                                      <Download className='h-3.5 w-3.5' />
-                                      下载原件
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </TabsContent>
-
-                    {/* Tab 3: 流转记录 */}
-                    <TabsContent value='flow' className='mt-3 space-y-3'>
-                      <div className='flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3.5 py-2.5 text-xs'>
-                        <span className='text-muted-foreground'>
-                          来源批次：
-                          <span className='ml-1 font-mono text-foreground'>
-                            {selectedVoucher.sourceBatchNo}
-                          </span>
-                        </span>
-                        {selectedVoucher.relatedOriginalVoucherNo && (
-                          <span className='text-muted-foreground'>
-                            · 关联原凭证：
-                            <span className='ml-1 font-mono text-foreground'>
-                              {selectedVoucher.relatedOriginalVoucherNo}
-                            </span>
-                          </span>
-                        )}
-                        {selectedVoucher.relatedAdjustmentId && (
-                          <span className='text-muted-foreground'>
-                            · 关联调整单：
-                            <span className='ml-1 font-mono text-foreground'>
-                              {selectedVoucher.relatedAdjustmentId}
-                            </span>
-                          </span>
-                        )}
-                        {selectedVoucher.relatedExceptionNo && (
-                          <span className='text-muted-foreground'>
-                            · 关联差异单：
-                            <span className='ml-1 font-mono text-foreground'>
-                              {selectedVoucher.relatedExceptionNo}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <div className='space-y-3 pl-2'>
-                        {selectedVoucher.flowLogs.map((log, idx) => (
-                          <div
-                            key={log.id}
-                            className='relative flex gap-3 pb-3 last:pb-0'
-                          >
-                            {idx !== selectedVoucher.flowLogs.length - 1 && (
-                              <span className='absolute top-5 left-[7px] h-full w-px bg-border' />
-                            )}
-                            <span className='mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-primary bg-background' />
-                            <div className='flex-1 space-y-0.5 text-xs'>
-                              <div className='flex flex-wrap items-center gap-2'>
-                                <span className='font-medium'>{log.action}</span>
-                                <span className='text-muted-foreground'>
-                                  {log.actor}
-                                </span>
-                                <span className='font-mono text-[11px] text-muted-foreground'>
-                                  {log.time}
-                                </span>
-                              </div>
-                              <p className='text-muted-foreground'>
-                                {log.detail}
-                              </p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </TabsContent>
-
-                    {/* Tab 4: 来源明细 */}
-                    <TabsContent value='sources' className='mt-3 space-y-2.5'>
-                      {focusedEntry && (
-                        <div className='flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-xs'>
-                          <div>
-                            当前穿透分录：
-                            <span className='ml-1 font-mono font-medium'>
-                              {focusedEntry.accountCode}
-                            </span>{' '}
-                            {focusedEntry.accountName} —{' '}
-                            <span className='text-muted-foreground'>
-                              {focusedEntry.sourceHint}
-                            </span>
-                          </div>
-                          <Button
-                            variant='ghost'
-                            size='sm'
-                            className='h-6 px-2 text-xs'
-                            onClick={() => setFocusedEntry(null)}
-                          >
-                            清除定位
-                          </Button>
-                        </div>
-                      )}
-
-                      {isBatchLevelSource && (
-                        <div className='flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/5 px-3 py-2 text-xs text-blue-800 dark:text-blue-200'>
-                          <Clock className='h-3.5 w-3.5 shrink-0' />
-                          <span>
-                            批次级关联，不虚构订单级到账分摊。
-                          </span>
-                        </div>
-                      )}
-
-                      <div className='rounded-md border'>
-                        <Table>
-                          <TableHeader>
-                            <TableRow className='bg-muted/40 hover:bg-muted/40'>
-                              <TableHead className='text-xs'>
-                                订单 / 批次号
-                              </TableHead>
-                              <TableHead className='text-xs'>
-                                平台流水 / 回单号
-                              </TableHead>
-                              <TableHead className='text-xs'>
-                                SKU / 说明
-                              </TableHead>
-                              <TableHead className='text-right text-xs'>
-                                金额 (USD)
-                              </TableHead>
-                              <TableHead className='text-xs'>状态</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {selectedVoucher.sourceSamples.map((s, i) => (
-                              <TableRow key={`${s.orderNo}-${i}`}>
-                                <TableCell className='whitespace-nowrap font-mono text-xs font-medium'>
-                                  {s.orderNo}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
-                                  {s.platformTxNo}
-                                </TableCell>
-                                <TableCell className='text-xs'>
-                                  <div>{s.sku}</div>
-                                  {s.note && (
-                                    <div className='text-[11px] text-muted-foreground'>
-                                      {s.note}
-                                    </div>
-                                  )}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
-                                  {formatUsd(s.amountUsd)}
-                                </TableCell>
-                                <TableCell className='whitespace-nowrap'>
-                                  <Badge
-                                    variant='outline'
-                                    className='text-[11px] font-normal'
-                                  >
-                                    {s.status}
-                                  </Badge>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </TabsContent>
-                  </Tabs>
                 </div>
+                <div className='rounded-md border bg-muted/20 p-3'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    2. 接口交付
+                  </div>
+                  <div className='mt-1.5'>
+                    <StatusDot
+                      tone={getDeliveryStatusTone(
+                        selectedVoucher.deliveryStatus
+                      )}
+                      label={selectedVoucher.deliveryStatus}
+                    />
+                  </div>
+                </div>
+                <div className='rounded-md border bg-muted/20 p-3'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    3. ERP 记账
+                  </div>
+                  <div className='mt-1.5'>
+                    <StatusDot
+                      tone={getErpPostingStatusTone(
+                        selectedVoucher.erpPostingStatus
+                      )}
+                      label={selectedVoucher.erpPostingStatus}
+                    />
+                  </div>
+                </div>
+                <div className='rounded-md border bg-muted/20 p-3'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    4. 会计期间 ({selectedVoucher.period})
+                  </div>
+                  <div className='mt-1.5'>
+                    <StatusDot
+                      tone={getPeriodStatusTone(selectedVoucher.periodStatus)}
+                      label={selectedVoucher.periodStatus}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {selectedVoucher.periodStatus === '关闭' && (
+                <div className='flex items-start gap-2.5 rounded-md border border-rose-500/30 bg-rose-500/5 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200'>
+                  <ShieldAlert className='mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400' />
+                  <div>
+                    <span className='font-semibold'>历史期间已关闭：</span>
+                    期间 {selectedVoucher.period}{' '}
+                    已关账，严禁覆盖改写原凭证，只能通过「发起调整 /
+                    冲销」在当前开放期间处理。
+                  </div>
+                </div>
+              )}
+
+              {selectedVoucher.deliveryStatus === '结果未知' && (
+                <div className='flex items-start gap-2.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200'>
+                  <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400' />
+                  <div>
+                    <span className='font-semibold'>
+                      接口回执超时（结果未知）：
+                    </span>
+                    严禁直接重推以防重复生成凭证，请使用原请求编号{' '}
+                    <span className='font-mono font-medium'>
+                      {selectedVoucher.tradeId}
+                    </span>{' '}
+                    查询 ERP 落单结果。
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 凭证抬头 */}
+            <div className='rounded-md border p-3.5'>
+              <div className='mb-2.5 text-xs font-semibold'>凭证抬头</div>
+              <div className='grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-4'>
+                <div>
+                  <div className='text-[11px] text-muted-foreground'>
+                    法人主体
+                  </div>
+                  <div className='mt-0.5 font-medium'>
+                    {selectedVoucher.entity}
+                  </div>
+                </div>
+                <div>
+                  <div className='text-[11px] text-muted-foreground'>账套</div>
+                  <div className='mt-0.5 font-medium'>
+                    {selectedVoucher.ledgerBook}
+                  </div>
+                </div>
+                <div>
+                  <div className='text-[11px] text-muted-foreground'>
+                    会计期间 / 入账日期
+                  </div>
+                  <div className='mt-0.5 font-mono'>
+                    {selectedVoucher.period} / {selectedVoucher.postingDate}
+                  </div>
+                </div>
+                <div>
+                  <div className='text-[11px] text-muted-foreground'>
+                    凭证类型
+                  </div>
+                  <div className='mt-0.5 font-medium'>
+                    {selectedVoucher.voucherType}
+                  </div>
+                </div>
+                <div className='sm:col-span-2'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    币种与汇率来源
+                  </div>
+                  <div className='mt-0.5'>
+                    {selectedVoucher.currency}（汇率{' '}
+                    {selectedVoucher.exchangeRate.toFixed(2)} ·{' '}
+                    {selectedVoucher.rateSource}）
+                  </div>
+                </div>
+                <div className='sm:col-span-2'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    制证规则版本
+                  </div>
+                  <div className='mt-0.5 font-mono'>
+                    {selectedVoucher.ruleVersion}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 借贷分录 */}
+            <div className='space-y-3'>
+              <div className='flex items-center justify-between text-xs'>
+                <span className='text-muted-foreground'>
+                  点击任意分录行可穿透查看「原始依据与来源明细」
+                </span>
+                <StatusDot
+                  tone={isBalanced ? 'success' : 'danger'}
+                  label={isBalanced ? '借贷平衡校验通过' : '借贷不平'}
+                />
+              </div>
+
+              <div className='rounded-md border'>
+                <Table>
+                  <TableHeader>
+                    <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                      <TableHead className='whitespace-nowrap text-xs'>
+                        科目编码
+                      </TableHead>
+                      <TableHead className='whitespace-nowrap text-xs'>
+                        会计科目
+                      </TableHead>
+                      <TableHead className='whitespace-nowrap text-xs'>
+                        辅助核算
+                      </TableHead>
+                      <TableHead className='whitespace-nowrap text-xs'>
+                        摘要
+                      </TableHead>
+                      <TableHead className='whitespace-nowrap text-right text-xs'>
+                        借方 (USD)
+                      </TableHead>
+                      <TableHead className='whitespace-nowrap text-right text-xs'>
+                        贷方 (USD)
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {selectedVoucher.entries.map((line) => (
+                      <TableRow
+                        key={line.id}
+                        onClick={() => handleEntryRowClick(line)}
+                        className='cursor-pointer hover:bg-muted/50'
+                        title='点击查看该分录行关联的原始依据与来源明细'
+                      >
+                        <TableCell className='whitespace-nowrap font-mono text-xs'>
+                          {line.accountCode}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap text-xs font-medium'>
+                          {line.accountName}
+                        </TableCell>
+                        <TableCell className='text-xs text-muted-foreground'>
+                          {line.auxiliary}
+                        </TableCell>
+                        <TableCell className='text-xs'>
+                          {line.summary}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
+                          {line.debitUsd > 0 ? formatUsd(line.debitUsd) : '—'}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
+                          {line.creditUsd > 0 ? formatUsd(line.creditUsd) : '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow className='bg-muted/30 font-medium hover:bg-muted/30'>
+                      <TableCell colSpan={4} className='text-xs'>
+                        合计（借贷平衡）
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
+                        {formatUsd(selectedVoucher.totalDebitUsd)}
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
+                        {formatUsd(selectedVoucher.totalCreditUsd)}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+
+              {selectedVoucher.aiAdvisoryNote && (
+                <div className='flex items-start gap-2.5 rounded-md border bg-muted/20 px-3.5 py-2.5 text-xs'>
+                  <Sparkles className='mt-0.5 h-4 w-4 shrink-0 text-muted-foreground' />
+                  <div className='space-y-0.5'>
+                    <div className='font-medium text-foreground'>
+                      AI 辅助说明（不参与过账校验）
+                    </div>
+                    <p className='text-muted-foreground'>
+                      {selectedVoucher.aiAdvisoryNote}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          {/* L3 Tab 2: 原始依据（附件凭据 + 来源明细样本） */}
+          <TabsContent value='evidences' className='mt-0 space-y-5'>
+            <div className='space-y-2.5'>
+              <div className='text-xs font-semibold'>原始凭据清单</div>
+              {selectedVoucher.missingEvidence && (
+                <div className='flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-200'>
+                  <AlertTriangle className='mt-0.5 h-3.5 w-3.5 shrink-0' />
+                  <span>缺失依据：{selectedVoucher.missingEvidence}</span>
+                </div>
+              )}
+
+              <div className='rounded-md border'>
+                <Table>
+                  <TableHeader>
+                    <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                      <TableHead className='text-xs'>依据类型</TableHead>
+                      <TableHead className='text-xs'>文件名称</TableHead>
+                      <TableHead className='text-xs'>单据编号</TableHead>
+                      <TableHead className='text-xs'>状态</TableHead>
+                      <TableHead className='text-right text-xs'>操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {selectedVoucher.evidences.map((ev) => (
+                      <TableRow key={ev.id}>
+                        <TableCell className='whitespace-nowrap text-xs font-medium'>
+                          {ev.type}
+                        </TableCell>
+                        <TableCell className='text-xs'>{ev.name}</TableCell>
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                          {ev.refNo}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap'>
+                          <StatusDot
+                            tone={ev.status === '齐备' ? 'success' : 'danger'}
+                            label={ev.status}
+                          />
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap text-right'>
+                          <div className='inline-flex items-center gap-1'>
+                            <Button
+                              variant='ghost'
+                              size='sm'
+                              className='h-7 gap-1 px-2 text-xs'
+                              onClick={() =>
+                                toast.info(`正在预览凭据：${ev.name}`, {
+                                  description: `类型：${ev.type} · 单据号：${ev.refNo}`,
+                                })
+                              }
+                            >
+                              <Eye className='h-3.5 w-3.5' />
+                              预览凭据
+                            </Button>
+                            <Button
+                              variant='ghost'
+                              size='sm'
+                              className='h-7 gap-1 px-2 text-xs'
+                              onClick={() =>
+                                toast.success(`已触发原件下载：${ev.name}`, {
+                                  description: '当前环境仅展示下载交互反馈。',
+                                })
+                              }
+                            >
+                              <Download className='h-3.5 w-3.5' />
+                              下载原件
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+
+            <div className='space-y-2.5'>
+              <div className='text-xs font-semibold'>
+                来源单据明细（{selectedVoucher.sourceSamples.length} 笔）
+              </div>
+              {focusedEntry && (
+                <div className='flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-xs'>
+                  <div>
+                    当前穿透分录：
+                    <span className='ml-1 font-mono font-medium'>
+                      {focusedEntry.accountCode}
+                    </span>{' '}
+                    {focusedEntry.accountName} —{' '}
+                    <span className='text-muted-foreground'>
+                      {focusedEntry.sourceHint}
+                    </span>
+                  </div>
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    className='h-6 px-2 text-xs'
+                    onClick={() => setFocusedEntry(null)}
+                  >
+                    清除定位
+                  </Button>
+                </div>
+              )}
+
+              {isBatchLevelSource && (
+                <div className='flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs text-muted-foreground'>
+                  <Clock className='h-3.5 w-3.5 shrink-0' />
+                  <span>批次级关联，不虚构订单级到账分摊。</span>
+                </div>
+              )}
+
+              <div className='rounded-md border'>
+                <Table>
+                  <TableHeader>
+                    <TableRow className='bg-muted/40 hover:bg-muted/40'>
+                      <TableHead className='text-xs'>订单 / 批次号</TableHead>
+                      <TableHead className='text-xs'>
+                        平台流水 / 回单号
+                      </TableHead>
+                      <TableHead className='text-xs'>SKU / 说明</TableHead>
+                      <TableHead className='text-right text-xs'>
+                        金额 (USD)
+                      </TableHead>
+                      <TableHead className='text-xs'>状态</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {selectedVoucher.sourceSamples.map((s, i) => (
+                      <TableRow key={`${s.orderNo}-${i}`}>
+                        <TableCell className='whitespace-nowrap font-mono text-xs font-medium'>
+                          {s.orderNo}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
+                          {s.platformTxNo}
+                        </TableCell>
+                        <TableCell className='text-xs'>
+                          <div>{s.sku}</div>
+                          {s.note && (
+                            <div className='text-[11px] text-muted-foreground'>
+                              {s.note}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>
+                          {formatUsd(s.amountUsd)}
+                        </TableCell>
+                        <TableCell className='whitespace-nowrap'>
+                          <span className='rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground'>
+                            {s.status}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          </TabsContent>
+
+          {/* L3 Tab 3: 流转与 ERP 回执 */}
+          <TabsContent value='flow' className='mt-0 space-y-5'>
+            {/* 独立标识区：明确区分「ERP 新增成功」与「财务核实已记账」 */}
+            <div className='rounded-md border bg-card p-3.5'>
+              <div className='mb-2.5 flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-xs font-semibold'>
+                  ERP 交付与正式记账标识（严格分离）
+                </span>
+                <span className='text-[11px] text-muted-foreground'>
+                  异步回执接口说明：接口返回 ERP ID ≠ 财务核实正式记账
+                </span>
+              </div>
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
+                <div className='rounded border bg-muted/20 px-3 py-2'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    请求编号 (tradeId)
+                  </div>
+                  <div className='mt-1 font-mono text-xs font-medium'>
+                    {selectedVoucher.tradeId ?? '—（尚未推送）'}
+                  </div>
+                </div>
+                <div className='rounded border bg-muted/20 px-3 py-2'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    ERP 凭证 ID (接口新增)
+                  </div>
+                  <div className='mt-1 font-mono text-xs font-medium'>
+                    {selectedVoucher.erpVoucherId
+                      ? `ID ${selectedVoucher.erpVoucherId}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className='rounded border bg-muted/20 px-3 py-2'>
+                  <div className='text-[11px] text-muted-foreground'>
+                    正式凭证字号 (财务核实)
+                  </div>
+                  <div className='mt-1 font-mono text-xs font-medium text-foreground'>
+                    {selectedVoucher.officialVoucherNo ?? '—（待财务核实）'}
+                  </div>
+                </div>
+              </div>
+              {selectedVoucher.erpReceiptNote && (
+                <p className='mt-2.5 text-xs text-muted-foreground'>
+                  回执说明：{selectedVoucher.erpReceiptNote}
+                </p>
+              )}
+            </div>
+
+            <div className='flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3.5 py-2.5 text-xs'>
+              <span className='text-muted-foreground'>
+                来源批次：
+                <span className='ml-1 font-mono text-foreground'>
+                  {selectedVoucher.sourceBatchNo}
+                </span>
+              </span>
+              {selectedVoucher.relatedOriginalVoucherNo && (
+                <span className='text-muted-foreground'>
+                  · 关联原凭证：
+                  <span className='ml-1 font-mono text-foreground'>
+                    {selectedVoucher.relatedOriginalVoucherNo}
+                  </span>
+                </span>
+              )}
+              {selectedVoucher.relatedAdjustmentId && (
+                <span className='text-muted-foreground'>
+                  · 关联调整单：
+                  <span className='ml-1 font-mono text-foreground'>
+                    {selectedVoucher.relatedAdjustmentId}
+                  </span>
+                </span>
+              )}
+              {selectedVoucher.relatedExceptionNo && (
+                <span className='text-muted-foreground'>
+                  · 关联差异单：
+                  <span className='ml-1 font-mono text-foreground'>
+                    {selectedVoucher.relatedExceptionNo}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className='space-y-3 pl-2'>
+              {selectedVoucher.flowLogs.map((log, idx) => (
+                <div
+                  key={log.id}
+                  className='relative flex gap-3 pb-3 last:pb-0'
+                >
+                  {idx !== selectedVoucher.flowLogs.length - 1 && (
+                    <span className='absolute top-5 left-[7px] h-full w-px bg-border' />
+                  )}
+                  <span className='mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-primary bg-background' />
+                  <div className='flex-1 space-y-0.5 text-xs'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <span className='font-medium'>{log.action}</span>
+                      <span className='text-muted-foreground'>{log.actor}</span>
+                      <span className='font-mono text-[11px] text-muted-foreground'>
+                        {log.time}
+                      </span>
+                    </div>
+                    <p className='text-muted-foreground'>{log.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </TabsContent>
+        </div>
+      </Tabs>
 
                 {/* Footer：唯一主动作（随状态智能变化，严禁一键审核过账） */}
                 <SheetFooter className='flex-col gap-2.5 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between'>

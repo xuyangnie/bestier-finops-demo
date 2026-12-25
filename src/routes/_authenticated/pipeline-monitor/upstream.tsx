@@ -3,17 +3,14 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MixerHorizontalIcon } from '@radix-ui/react-icons'
 import {
   CalendarClock,
-  CheckCircle2,
   ClipboardList,
   History,
   MoreHorizontal,
   RefreshCw,
   Search as SearchIcon,
   Sparkles,
-  XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -69,6 +66,7 @@ import { ChainStatusStrip } from '@/features/pipeline-monitor/components/chain-s
 import { UpstreamHistorySheet } from '@/features/pipeline-monitor/components/upstream-history-sheet'
 import {
   INITIAL_AUDIT_RECORDS,
+  INITIAL_DOWNSTREAM_JOBS,
   INITIAL_UPSTREAM_JOBS,
   UPSTREAM_DOMAINS,
   type AuditRecord,
@@ -82,25 +80,29 @@ export const Route = createFileRoute(
 })
 
 type UpstreamColKey =
-  | 'description'
-  | 'domain'
   | 'sourceSystem'
   | 'schedule'
-  | 'status'
-  | 'rowsProcessed'
-  | 'duration'
   | 'lastRunAt'
+  | 'rowsProcessed'
+  | 'status'
+  | 'description'
+  | 'domain'
+  | 'duration'
 
 const UPSTREAM_COL_LABELS: Record<UpstreamColKey, string> = {
+  sourceSystem: '上游系统',
+  schedule: '调度频次',
+  lastRunAt: '最近拉取时间',
+  rowsProcessed: '同步行数',
+  status: '状态',
   description: '描述',
   domain: '上游源域',
-  sourceSystem: '数据源',
-  schedule: '调度周期',
-  status: '状态',
-  rowsProcessed: '入库条数',
   duration: '耗时',
-  lastRunAt: '最近拉取时间',
 }
+
+const BASE_DOWNSTREAM_ABNORMAL = INITIAL_DOWNSTREAM_JOBS.filter(
+  (j) => j.status !== 'Success'
+).length
 
 function UpstreamMonitorPage() {
   const [jobs, setJobs] = useState<UpstreamSyncJob[]>(INITIAL_UPSTREAM_JOBS)
@@ -110,15 +112,17 @@ function UpstreamMonitorPage() {
   const [domainFilter, setDomainFilter] = useState<string>('ALL')
   const [keyword, setKeyword] = useState('')
   const [isPatched, setIsPatched] = useState(false)
-  const [visibleCols, setVisibleCols] = useState<Record<UpstreamColKey, boolean>>({
-    description: true,
-    domain: true,
-    sourceSystem: false,
+  const [visibleCols, setVisibleCols] = useState<
+    Record<UpstreamColKey, boolean>
+  >({
+    sourceSystem: true,
     schedule: true,
-    status: true,
-    rowsProcessed: true,
-    duration: true,
     lastRunAt: true,
+    rowsProcessed: true,
+    status: true,
+    description: false,
+    domain: false,
+    duration: false,
   })
 
   const toggleCol = (key: UpstreamColKey) => {
@@ -246,6 +250,9 @@ function UpstreamMonitorPage() {
     )
   }
 
+  const visibleColCount =
+    2 + Object.values(visibleCols).filter(Boolean).length
+
   return (
     <>
       <Header fixed>
@@ -257,48 +264,26 @@ function UpstreamMonitorPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        {/* 标题行与操作栏 */}
-        <div className='flex flex-wrap items-start justify-between gap-4'>
-          <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
-              <h1 className='text-2xl font-bold tracking-tight'>上游数据同步</h1>
-              <Badge variant='outline' className='font-normal tabular-nums'>
-                账期：2026-02
-              </Badge>
+      <Main className='flex flex-1 flex-col gap-5'>
+        {/* 标题行与操作栏：收敛至主操作 + ··· 菜单，杜绝折行 */}
+        <div className='flex items-center justify-between gap-4'>
+          <div className='min-w-0'>
+            <div className='flex items-center gap-2.5'>
+              <h1 className='text-2xl font-bold tracking-tight whitespace-nowrap'>
+                上游数据同步
+              </h1>
+              <span className='rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
+                账期 2026-02
+              </span>
             </div>
-            <p className='mt-1 text-sm text-muted-foreground'>
+            <p className='mt-0.5 truncate text-xs text-muted-foreground'>
               监控 5 大上游源域的每日定时拉取与 ODS 入库状态，点击任意任务查看近 14 天到账明细与排障
             </p>
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
-              variant='outline'
-              size='sm'
-              className='gap-1.5'
-              onClick={() => toast.info('已同步最新上游连接器心跳与 ODS 分区状态')}
-            >
-              <RefreshCw className='h-3.5 w-3.5' />
-              刷新状态
-            </Button>
-            <Button
-              variant='outline'
-              size='sm'
-              className='gap-1.5'
-              onClick={() => setAuditSheetOpen(true)}
-            >
-              <ClipboardList className='h-3.5 w-3.5' />
-              运维记录
-              <Badge
-                variant='secondary'
-                className='ml-0.5 h-4 min-w-4 px-1 text-[10px] tabular-nums'
-              >
-                {auditRecords.length}
-              </Badge>
-            </Button>
+          <div className='flex shrink-0 items-center gap-2'>
             <Button
               size='sm'
-              className='gap-1.5'
+              className='gap-1.5 whitespace-nowrap'
               onClick={() => setBackfillOpen(true)}
             >
               <History className='h-3.5 w-3.5' />
@@ -307,6 +292,23 @@ function UpstreamMonitorPage() {
             <BusinessFlowMoreButton
               flowId='upstream'
               currentNodeId='pipe-upstream'
+              extraMenuItems={
+                <>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      toast.info('已同步最新上游连接器心跳与 ODS 分区状态')
+                    }
+                  >
+                    <RefreshCw className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                    刷新状态
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setAuditSheetOpen(true)}>
+                    <ClipboardList className='mr-2 h-4 w-4 shrink-0 text-muted-foreground' />
+                    运维记录（{auditRecords.length}）
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              }
             />
           </div>
         </div>
@@ -316,10 +318,14 @@ function UpstreamMonitorPage() {
           activeStage='upstream'
           upstreamFailedCount={failedCount}
           reconBlockedCount={isPatched ? 0 : 1}
-          downstreamBlockedCount={0}
+          downstreamBlockedCount={
+            isPatched
+              ? Math.max(0, BASE_DOWNSTREAM_ABNORMAL - 1)
+              : BASE_DOWNSTREAM_ABNORMAL
+          }
         />
 
-        {/* 5 大源域任务主表 */}
+        {/* 5 大源域任务主表（默认 7 列，1440px 零溢出） */}
         <Card>
           <CardHeader className='pb-3'>
             <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -330,7 +336,7 @@ function UpstreamMonitorPage() {
                   <Input
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
-                    placeholder='搜索 Job 名称或数据源...'
+                    placeholder='搜索任务名或上游系统...'
                     className='h-8 pl-8 text-xs'
                   />
                 </div>
@@ -395,24 +401,26 @@ function UpstreamMonitorPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className='pl-6'>Job 名称</TableHead>
-                      {visibleCols.description && <TableHead>描述</TableHead>}
-                      {visibleCols.domain && <TableHead>上游源域</TableHead>}
+                      <TableHead className='pl-6'>任务名</TableHead>
                       {visibleCols.sourceSystem && (
-                        <TableHead>数据源</TableHead>
+                        <TableHead>上游系统</TableHead>
                       )}
-                      {visibleCols.schedule && <TableHead>调度周期</TableHead>}
-                      {visibleCols.status && <TableHead>状态</TableHead>}
+                      {visibleCols.domain && <TableHead>上游源域</TableHead>}
+                      {visibleCols.schedule && <TableHead>调度频次</TableHead>}
+                      {visibleCols.lastRunAt && (
+                        <TableHead>最近拉取时间</TableHead>
+                      )}
                       {visibleCols.rowsProcessed && (
-                        <TableHead className='text-right'>入库条数</TableHead>
+                        <TableHead className='text-right'>同步行数</TableHead>
                       )}
                       {visibleCols.duration && (
                         <TableHead className='text-right'>耗时</TableHead>
                       )}
-                      {visibleCols.lastRunAt && (
-                        <TableHead>最近拉取时间</TableHead>
-                      )}
-                      <TableHead className='pr-6 text-right'>操作</TableHead>
+                      {visibleCols.description && <TableHead>描述</TableHead>}
+                      {visibleCols.status && <TableHead>状态</TableHead>}
+                      <TableHead className='w-[64px] pr-6 text-right'>
+                        操作
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -422,26 +430,54 @@ function UpstreamMonitorPage() {
                         <TableRow
                           key={job.id}
                           onClick={() => openJobHistory(job)}
-                          className={`cursor-pointer ${
-                            isFailed
-                              ? 'bg-rose-500/5 hover:bg-rose-500/10'
-                              : 'hover:bg-muted/40'
+                          className={`cursor-pointer hover:bg-muted/40 ${
+                            isFailed ? 'border-l-2 border-l-rose-500' : ''
                           }`}
                         >
-                          <TableCell className='pl-6 font-mono text-xs font-semibold'>
+                          <TableCell
+                            className={`pl-6 font-mono text-xs font-medium text-foreground ${
+                              isFailed ? 'border-l-2 border-l-rose-500' : ''
+                            }`}
+                          >
                             {job.name}
                           </TableCell>
+                          {visibleCols.sourceSystem && (
+                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
+                              {job.sourceSystem}
+                            </TableCell>
+                          )}
+                          {visibleCols.domain && (
+                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
+                              {job.domain}
+                            </TableCell>
+                          )}
+                          {visibleCols.schedule && (
+                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
+                              {job.schedule}
+                            </TableCell>
+                          )}
+                          {visibleCols.lastRunAt && (
+                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
+                              {job.lastRunAt}
+                            </TableCell>
+                          )}
+                          {visibleCols.rowsProcessed && (
+                            <TableCell className='text-right text-xs whitespace-nowrap tabular-nums'>
+                              {job.rowsProcessed > 0
+                                ? job.rowsProcessed.toLocaleString()
+                                : '-'}
+                            </TableCell>
+                          )}
+                          {visibleCols.duration && (
+                            <TableCell className='text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
+                              {job.duration}
+                            </TableCell>
+                          )}
                           {visibleCols.description && (
                             <TableCell className='max-w-[200px]'>
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span
-                                    className={`block truncate text-xs ${
-                                      isFailed
-                                        ? 'text-rose-700 dark:text-rose-400'
-                                        : 'text-muted-foreground'
-                                    }`}
-                                  >
+                                  <span className='block truncate text-xs text-muted-foreground'>
                                     {job.errorBrief ?? job.summary}
                                   </span>
                                 </TooltipTrigger>
@@ -461,63 +497,40 @@ function UpstreamMonitorPage() {
                               </Tooltip>
                             </TableCell>
                           )}
-                          {visibleCols.domain && (
-                            <TableCell>
-                              <Badge variant='secondary' className='text-xs'>
-                                {job.domain}
-                              </Badge>
-                            </TableCell>
-                          )}
-                          {visibleCols.sourceSystem && (
-                            <TableCell className='text-xs text-muted-foreground'>
-                              {job.sourceSystem}
-                            </TableCell>
-                          )}
-                          {visibleCols.schedule && (
-                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
-                              {job.schedule}
-                            </TableCell>
-                          )}
                           {visibleCols.status && (
-                            <TableCell>
-                              {isFailed ? (
-                                <Badge
-                                  variant='outline'
-                                  className='gap-1 border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                            <TableCell className='whitespace-nowrap'>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  {isFailed ? (
+                                    <span className='inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400'>
+                                      <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500' />
+                                      失败
+                                    </span>
+                                  ) : (
+                                    <span className='inline-flex items-center gap-1.5 text-xs text-muted-foreground'>
+                                      <span className='h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500' />
+                                      正常
+                                    </span>
+                                  )}
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side='top'
+                                  className='max-w-sm space-y-1 p-2.5'
                                 >
-                                  <XCircle className='h-3 w-3' />
-                                  FAILED
-                                </Badge>
-                              ) : (
-                                <Badge
-                                  variant='outline'
-                                  className='gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                >
-                                  <CheckCircle2 className='h-3 w-3' />
-                                  SUCCESS
-                                </Badge>
-                              )}
-                            </TableCell>
-                          )}
-                          {visibleCols.rowsProcessed && (
-                            <TableCell className='text-right text-xs tabular-nums'>
-                              {job.rowsProcessed > 0
-                                ? job.rowsProcessed.toLocaleString()
-                                : '-'}
-                            </TableCell>
-                          )}
-                          {visibleCols.duration && (
-                            <TableCell className='text-right text-xs tabular-nums'>
-                              {job.duration}
-                            </TableCell>
-                          )}
-                          {visibleCols.lastRunAt && (
-                            <TableCell className='text-xs text-muted-foreground whitespace-nowrap tabular-nums'>
-                              {job.lastRunAt}
+                                  <p className='text-xs leading-relaxed'>
+                                    {job.summary}
+                                  </p>
+                                  {job.errorBrief && (
+                                    <p className='font-mono text-[11px] text-rose-300'>
+                                      {job.errorBrief}
+                                    </p>
+                                  )}
+                                </TooltipContent>
+                              </Tooltip>
                             </TableCell>
                           )}
                           <TableCell
-                            className='pr-6 text-right'
+                            className='w-[64px] pr-6 text-right'
                             onClick={(e) => e.stopPropagation()}
                           >
                             <DropdownMenu>
@@ -564,7 +577,7 @@ function UpstreamMonitorPage() {
                     {filteredJobs.length === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={10}
+                          colSpan={visibleColCount}
                           className='py-8 text-center text-sm text-muted-foreground'
                         >
                           未找到匹配的上游同步任务，请调整源域筛选或关键词
@@ -579,7 +592,7 @@ function UpstreamMonitorPage() {
         </Card>
       </Main>
 
-      {/* 近 14 天运行历史与明细抽屉 */}
+      {/* 近 14 天运行历史与明细抽屉（L2 75vw + L3 Tabs） */}
       <UpstreamHistorySheet
         job={selectedJob}
         open={historyOpen}
@@ -589,7 +602,7 @@ function UpstreamMonitorPage() {
         onOpenBackfill={() => setBackfillOpen(true)}
       />
 
-      {/* AI 自动 Check 故障诊断抽屉 */}
+      {/* AI 自动 Check 故障诊断抽屉（L2 75vw + L3 Tabs） */}
       <AiDiagnoseSheet
         open={diagnoseOpen}
         onOpenChange={setDiagnoseOpen}
@@ -597,14 +610,14 @@ function UpstreamMonitorPage() {
         onApplyPatchAndRetry={handleApplyPatchAndRetry}
       />
 
-      {/* 幂等历史回补弹窗 */}
+      {/* 幂等历史回补弹窗（L3 Dialog） */}
       <BackfillDialog
         open={backfillOpen}
         onOpenChange={setBackfillOpen}
         onSubmit={handleTriggerBackfill}
       />
 
-      {/* 运维审计记录抽屉 */}
+      {/* 运维审计记录抽屉（L2 75vw） */}
       <Sheet open={auditSheetOpen} onOpenChange={setAuditSheetOpen}>
         <SheetContent
           side='right'
@@ -612,13 +625,13 @@ function UpstreamMonitorPage() {
         >
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <div className='flex items-center gap-2'>
-              <ClipboardList className='h-4 w-4 text-primary' />
+              <ClipboardList className='h-4 w-4 text-muted-foreground' />
               <SheetTitle className='text-base'>
                 运维审计与飞书告警记录
               </SheetTitle>
-              <Badge variant='secondary' className='text-xs tabular-nums'>
+              <span className='rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums'>
                 {auditRecords.length} 条
-              </Badge>
+              </span>
             </div>
             <SheetDescription className='text-xs'>
               自动留痕每次 AI 映射补丁应用、账期幂等历史回补与飞书告警推送
@@ -630,32 +643,43 @@ function UpstreamMonitorPage() {
               {auditRecords.map((rec) => (
                 <div
                   key={rec.id}
-                  className='space-y-2 rounded-lg border p-3.5'
+                  className={`space-y-2 rounded-lg border p-3.5 ${
+                    rec.status === 'Failed'
+                      ? 'border-l-2 border-l-rose-500'
+                      : rec.status === 'Warning'
+                        ? 'border-l-2 border-l-amber-500'
+                        : ''
+                  }`}
                 >
                   <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div className='flex flex-wrap items-center gap-1.5'>
-                      <Badge
-                        variant='outline'
-                        className={
-                          rec.status === 'Success'
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                            : rec.status === 'Failed'
-                              ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400'
-                              : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                        }
+                    <div className='flex flex-wrap items-center gap-2 text-xs'>
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-medium ${
+                          rec.status === 'Failed'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : rec.status === 'Warning'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-foreground'
+                        }`}
                       >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            rec.status === 'Failed'
+                              ? 'bg-rose-500'
+                              : rec.status === 'Warning'
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500'
+                          }`}
+                        />
                         {rec.type === 'backfill'
                           ? '幂等回补'
                           : rec.type === 'patch'
                             ? 'AI 补丁修复'
                             : '飞书告警'}
-                      </Badge>
-                      <Badge
-                        variant='secondary'
-                        className='text-[11px] tabular-nums'
-                      >
+                      </span>
+                      <span className='rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground tabular-nums'>
                         {rec.period} · {rec.channel}
-                      </Badge>
+                      </span>
                     </div>
                     <span className='text-[11px] text-muted-foreground tabular-nums'>
                       {rec.timestamp}

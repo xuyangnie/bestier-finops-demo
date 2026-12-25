@@ -1,11 +1,14 @@
 import {
   Activity,
+  BookMarked,
+  BookOpen,
   Bot,
   Building2,
-  Database,
+  GitBranch,
   Globe,
   Layers,
   LayoutDashboard,
+  Network,
   Scale,
   SlidersHorizontal,
   TableProperties,
@@ -116,7 +119,32 @@ export const sidebarData: SidebarData = {
       ],
     },
     {
-      title: '运维治理',
+      title: '数据治理',
+      items: [
+        {
+          title: '数仓血缘',
+          url: '/data-governance/lineage',
+          icon: GitBranch,
+        },
+        {
+          title: '数据字典',
+          url: '/data-governance/dictionary',
+          icon: BookOpen,
+        },
+        {
+          title: '指标口径字典',
+          url: '/data-governance/metrics',
+          icon: BookMarked,
+        },
+        {
+          title: '单据关系图',
+          url: '/data-governance/relations',
+          icon: Network,
+        },
+      ],
+    },
+    {
+      title: '系统运维',
       items: [
         {
           title: '配置中心',
@@ -166,28 +194,6 @@ export const sidebarData: SidebarData = {
             {
               title: '下游推送监控',
               url: '/pipeline-monitor/downstream',
-            },
-          ],
-        },
-        {
-          title: '数据治理',
-          icon: Database,
-          items: [
-            {
-              title: '数仓血缘',
-              url: '/data-governance/lineage',
-            },
-            {
-              title: '数据字典',
-              url: '/data-governance/dictionary',
-            },
-            {
-              title: '指标口径字典',
-              url: '/data-governance/metrics',
-            },
-            {
-              title: '单据关系图',
-              url: '/data-governance/relations',
             },
           ],
         },

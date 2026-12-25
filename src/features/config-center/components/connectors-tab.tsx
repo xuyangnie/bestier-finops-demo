@@ -1,9 +1,7 @@
 ﻿import { useCallback, useState } from 'react'
 import {
-  AlertCircle,
-  AlertTriangle,
   Building2,
-  CheckCircle2,
+  Columns3,
   Database,
   DatabaseZap,
   Landmark,
@@ -11,12 +9,11 @@ import {
   MoreHorizontal,
   PlugZap,
   Settings2,
-  ShieldCheck,
   Store,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +22,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   Select,
   SelectContent,
@@ -41,6 +43,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import {
   Table,
@@ -77,6 +80,62 @@ interface ConnectorsTabProps {
   onUpdateAdPlatform: (updated: AdPlatformConnector) => void
 }
 
+type ConnectorTabKey = 'ecommerce' | 'payment-bank' | 'erp-mid' | 'ads'
+
+interface ExtraColumnsState {
+  // ecommerce
+  ecomAuthMethod: boolean
+  ecomCycle: boolean
+  // payment-bank
+  paySyncMethod: boolean
+  payGlAccount: boolean
+  payFrequency: boolean
+  // erp-mid
+  erpConnectionMethod: boolean
+  erpLedgerCode: boolean
+  erpEndpoint: boolean
+  // ads
+  adProfileId: boolean
+  adAllocationBasis: boolean
+}
+
+const DEFAULT_EXTRA_COLUMNS: ExtraColumnsState = {
+  ecomAuthMethod: false,
+  ecomCycle: false,
+  paySyncMethod: false,
+  payGlAccount: false,
+  payFrequency: false,
+  erpConnectionMethod: false,
+  erpLedgerCode: false,
+  erpEndpoint: false,
+  adProfileId: false,
+  adAllocationBasis: false,
+}
+
+const EXTRA_COLUMN_CONFIG: Record<
+  ConnectorTabKey,
+  Array<{ key: keyof ExtraColumnsState; label: string }>
+> = {
+  ecommerce: [
+    { key: 'ecomAuthMethod', label: '授权 / 拉取方式' },
+    { key: 'ecomCycle', label: '结算周期与税口径' },
+  ],
+  'payment-bank': [
+    { key: 'paySyncMethod', label: '流水同步方式' },
+    { key: 'payGlAccount', label: '绑定总账科目' },
+    { key: 'payFrequency', label: '同步频率' },
+  ],
+  'erp-mid': [
+    { key: 'erpConnectionMethod', label: '连接方式' },
+    { key: 'erpLedgerCode', label: '账套 / 主体编码' },
+    { key: 'erpEndpoint', label: '接口端点' },
+  ],
+  ads: [
+    { key: 'adProfileId', label: 'Profile ID' },
+    { key: 'adAllocationBasis', label: '品牌广告分摊口径' },
+  ],
+}
+
 const SYNC_FREQ_OPTIONS = [
   '每 1 小时',
   '每 2 小时',
@@ -108,8 +167,11 @@ export function ConnectorsTab({
   onUpdateErpMid,
   onUpdateAdPlatform,
 }: ConnectorsTabProps) {
-  const [activeTab, setActiveTab] = useState('ecommerce')
+  const [activeTab, setActiveTab] = useState<ConnectorTabKey>('ecommerce')
   const [testingId, setTestingId] = useState<string | null>(null)
+  const [extraColumns, setExtraColumns] = useState<ExtraColumnsState>(
+    DEFAULT_EXTRA_COLUMNS
+  )
 
   // 1. Ecommerce Sheet state
   const [editingEcom, setEditingEcom] =
@@ -174,59 +236,74 @@ export function ConnectorsTab({
     })
   }
 
+  const toggleExtraColumn = (key: keyof ExtraColumnsState) => {
+    setExtraColumns((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const activeExtraOptions = EXTRA_COLUMN_CONFIG[activeTab]
+  const activeExtraCount = activeExtraOptions.filter(
+    (opt) => extraColumns[opt.key]
+  ).length
+
+  const renderConnectivityCell = (
+    status: 'healthy' | 'warning',
+    lastSyncAt: string,
+    statusNote?: string
+  ) => {
+    if (status === 'warning') {
+      return (
+        <StatusDot
+          tone='warning'
+          label={`告警 · ${lastSyncAt}`}
+          title={statusNote ?? '存在解析告警'}
+          className='tabular-nums'
+        />
+      )
+    }
+    return (
+      <StatusDot
+        tone='success'
+        label={`正常 · ${lastSyncAt}`}
+        className='tabular-nums'
+      />
+    )
+  }
+
   const renderValidationCell = (connectorId: string) => {
     const meta = getConnectorDatasetMeta(connectorId)
     const override = validationOverrides[connectorId]
     const health = override?.health ?? meta.validationHealth
     const summary = override?.summary ?? meta.validationSummary
 
-    if (health === 'blocked') {
-      return (
-        <div className='flex items-center gap-1 text-xs text-destructive'>
-          <AlertCircle className='h-3.5 w-3.5 shrink-0' />
-          <span className='line-clamp-1' title={summary}>
-            {summary}
-          </span>
-        </div>
-      )
-    }
-
-    if (health === 'warning') {
-      return (
-        <div className='flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400'>
-          <AlertTriangle className='h-3.5 w-3.5 shrink-0' />
-          <span className='line-clamp-1' title={summary}>
-            {summary}
-          </span>
-        </div>
-      )
-    }
+    const tone =
+      health === 'blocked'
+        ? 'danger'
+        : health === 'warning'
+          ? 'warning'
+          : 'success'
 
     return (
-      <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-        <ShieldCheck className='h-3.5 w-3.5 shrink-0' />
-        <span className='line-clamp-1' title={summary}>
-          {summary}
-        </span>
-      </div>
+      <StatusDot
+        tone={tone}
+        className='max-w-[210px]'
+        title={summary}
+        label={<span className='block max-w-[190px] truncate'>{summary}</span>}
+      />
     )
   }
 
-  const renderDatasetBadge = (connectorId: string) => {
+  const renderModeAndDatasets = (modeLabel: string, connectorId: string) => {
     const meta = getConnectorDatasetMeta(connectorId)
     return (
-      <span
-        className='inline-flex items-center gap-1 text-[11px] text-muted-foreground'
-        title={meta.datasetNames.join(' · ')}
+      <div
+        className='flex flex-col gap-0.5 text-xs'
+        title={`挂接数据集：${meta.datasetNames.join(' · ')}`}
       >
-        <Badge
-          variant='outline'
-          className='h-4 px-1.5 text-[10px] font-normal tabular-nums'
-        >
+        <span className='font-medium text-foreground'>{modeLabel}</span>
+        <span className='text-muted-foreground tabular-nums'>
           {meta.datasetCount} 个数据集
-        </Badge>
-        <span className='truncate'>{meta.datasetNames.join(' · ')}</span>
-      </span>
+        </span>
+      </div>
     )
   }
 
@@ -333,97 +410,160 @@ export function ConnectorsTab({
   }
 
   return (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className='space-y-4'>
-      <TabsList className='grid w-full grid-cols-2 sm:w-auto sm:inline-grid sm:grid-cols-4'>
-        <TabsTrigger value='ecommerce' className='gap-1.5 text-xs'>
-          <Store className='h-3.5 w-3.5' />
-          电商平台
-          <Badge variant='secondary' className='ml-0.5 h-4 px-1.5 text-[10px] tabular-nums'>
-            {ecommerceList.length}
-          </Badge>
-        </TabsTrigger>
-        <TabsTrigger value='payment-bank' className='gap-1.5 text-xs'>
-          <Landmark className='h-3.5 w-3.5' />
-          支付与银行
-          <Badge variant='secondary' className='ml-0.5 h-4 px-1.5 text-[10px] tabular-nums'>
-            {paymentBankList.length}
-          </Badge>
-        </TabsTrigger>
-        <TabsTrigger value='erp-mid' className='gap-1.5 text-xs'>
-          <Database className='h-3.5 w-3.5' />
-          ERP 与中台
-          <Badge variant='secondary' className='ml-0.5 h-4 px-1.5 text-[10px] tabular-nums'>
-            {erpMidList.length}
-          </Badge>
-        </TabsTrigger>
-        <TabsTrigger value='ads' className='gap-1.5 text-xs'>
-          <Megaphone className='h-3.5 w-3.5' />
-          广告平台
-          <Badge variant='secondary' className='ml-0.5 h-4 px-1.5 text-[10px] tabular-nums'>
-            {adPlatformList.length}
-          </Badge>
-        </TabsTrigger>
-      </TabsList>
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => setActiveTab(v as ConnectorTabKey)}
+      className='space-y-4'
+    >
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <TabsList className='grid w-full grid-cols-2 sm:inline-grid sm:w-auto sm:grid-cols-4'>
+          <TabsTrigger value='ecommerce' className='gap-1.5 text-xs'>
+            <Store className='h-3.5 w-3.5' />
+            电商平台
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
+              {ecommerceList.length}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value='payment-bank' className='gap-1.5 text-xs'>
+            <Landmark className='h-3.5 w-3.5' />
+            支付与银行
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
+              {paymentBankList.length}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value='erp-mid' className='gap-1.5 text-xs'>
+            <Database className='h-3.5 w-3.5' />
+            ERP 与中台
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
+              {erpMidList.length}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value='ads' className='gap-1.5 text-xs'>
+            <Megaphone className='h-3.5 w-3.5' />
+            广告平台
+            <span className='text-[11px] text-muted-foreground tabular-nums'>
+              {adPlatformList.length}
+            </span>
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Tab 1: 电商平台 */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='h-8 gap-1.5 text-xs'
+            >
+              <Columns3 className='h-3.5 w-3.5' />
+              列设置
+              {activeExtraCount > 0 && (
+                <span className='rounded bg-muted px-1 text-[10px] tabular-nums'>
+                  +{activeExtraCount}
+                </span>
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align='end' className='w-56 p-3'>
+            <div className='mb-2 text-xs font-medium text-foreground'>
+              展开辅助列
+            </div>
+            <div className='space-y-2'>
+              {activeExtraOptions.map((opt) => (
+                <label
+                  key={opt.key}
+                  className='flex cursor-pointer items-center gap-2 text-xs text-muted-foreground hover:text-foreground'
+                >
+                  <Checkbox
+                    checked={extraColumns[opt.key]}
+                    onCheckedChange={() => toggleExtraColumn(opt.key)}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            <p className='mt-2.5 border-t pt-2 text-[11px] text-muted-foreground'>
+              所有协议、频次与端点明细也可在点击行或编辑抽屉中查看。
+            </p>
+          </PopoverContent>
+        </Popover>
+      </div>
+
+      {/* Tab 1: 电商平台 (6 default columns) */}
       <TabsContent value='ecommerce' className='m-0'>
         <div className='rounded-lg border bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[250px]'>平台与站点 / 挂接数据集</TableHead>
-                <TableHead>结算模式</TableHead>
-                <TableHead>授权 / 拉取方式</TableHead>
-                <TableHead>结算周期</TableHead>
-                <TableHead>连通性</TableHead>
-                <TableHead>数据校验</TableHead>
-                <TableHead className='text-center'>启用</TableHead>
-                <TableHead className='text-right'>操作</TableHead>
+                <TableHead className='w-[260px]'>平台与站点</TableHead>
+                <TableHead className='w-[150px]'>接入模式 / 数据集</TableHead>
+                {extraColumns.ecomAuthMethod && (
+                  <TableHead>授权 / 拉取方式</TableHead>
+                )}
+                {extraColumns.ecomCycle && (
+                  <TableHead>结算周期与税口径</TableHead>
+                )}
+                <TableHead className='w-[150px]'>连通性</TableHead>
+                <TableHead className='w-[220px]'>数据校验</TableHead>
+                <TableHead className='w-[68px] text-center'>启用</TableHead>
+                <TableHead className='w-[56px] text-right'>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {ecommerceList.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className='cursor-pointer'
+                  onClick={() => openDatasetCleaning(item.id, item.name)}
+                >
                   <TableCell>
-                    <div className='flex flex-col gap-0.5'>
-                      <span className='font-medium'>{item.name}</span>
-                      <span className='text-xs text-muted-foreground'>
-                        站点：{item.sites} · ID：
-                        <span className='font-mono'>{item.sellerOrVendorId}</span>
+                    <div className='flex max-w-[250px] flex-col gap-0.5'>
+                      <span className='truncate font-medium' title={item.name}>
+                        {item.name}
                       </span>
-                      {renderDatasetBadge(item.id)}
+                      <span
+                        className='truncate text-xs text-muted-foreground'
+                        title={`站点：${item.sites} · ID：${item.sellerOrVendorId}`}
+                      >
+                        {item.sites} ·{' '}
+                        <span className='font-mono'>
+                          {item.sellerOrVendorId}
+                        </span>
+                      </span>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant='secondary' className='text-xs'>
-                      {item.settlementMode}
-                    </Badge>
+                    {renderModeAndDatasets(item.settlementMode, item.id)}
                   </TableCell>
-                  <TableCell>
-                    <Badge variant='outline' className='font-mono text-xs font-normal'>
+                  {extraColumns.ecomAuthMethod && (
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
                       {item.authMethod}
-                    </Badge>
-                  </TableCell>
+                    </TableCell>
+                  )}
+                  {extraColumns.ecomCycle && (
+                    <TableCell>
+                      <div className='flex flex-col gap-0.5 text-xs'>
+                        <span className='tabular-nums'>
+                          {item.settlementCycle}
+                        </span>
+                        <span className='text-muted-foreground'>
+                          {item.excludeSalesTax ? '已剔除价外税' : '含价外税'}
+                        </span>
+                      </div>
+                    </TableCell>
+                  )}
                   <TableCell>
-                    <div className='flex flex-col gap-0.5 text-xs'>
-                      <span className='font-medium tabular-nums'>
-                        {item.settlementCycle}
-                      </span>
-                      <span className='text-muted-foreground'>
-                        {item.excludeSalesTax ? '已剔除价外税' : '含价外税口径'}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                      <span className='tabular-nums'>
-                        连通正常 · {item.lastSyncAt}
-                      </span>
-                    </div>
+                    {renderConnectivityCell(
+                      item.status,
+                      item.lastSyncAt,
+                      item.statusNote
+                    )}
                   </TableCell>
                   <TableCell>{renderValidationCell(item.id)}</TableCell>
-                  <TableCell className='text-center'>
+                  <TableCell
+                    className='text-center'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Switch
                       checked={item.enabled}
                       onCheckedChange={(checked) => {
@@ -435,7 +575,10 @@ export function ConnectorsTab({
                       aria-label={`切换 ${item.name} 状态`}
                     />
                   </TableCell>
-                  <TableCell className='text-right'>
+                  <TableCell
+                    className='text-right'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -484,64 +627,81 @@ export function ConnectorsTab({
         </div>
       </TabsContent>
 
-      {/* Tab 2: 支付与银行 */}
+      {/* Tab 2: 支付与银行 (6 default columns) */}
       <TabsContent value='payment-bank' className='m-0'>
         <div className='rounded-lg border bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[240px]'>机构与账户名 / 挂接数据集</TableHead>
-                <TableHead>币种</TableHead>
-                <TableHead>流水同步方式</TableHead>
-                <TableHead>绑定总账科目</TableHead>
-                <TableHead>连通性</TableHead>
-                <TableHead>数据校验</TableHead>
-                <TableHead className='text-center'>启用</TableHead>
-                <TableHead className='text-right'>操作</TableHead>
+                <TableHead className='w-[260px]'>机构与账户名</TableHead>
+                <TableHead className='w-[150px]'>币种 / 数据集</TableHead>
+                {extraColumns.paySyncMethod && (
+                  <TableHead>流水同步方式</TableHead>
+                )}
+                {extraColumns.payGlAccount && (
+                  <TableHead>绑定总账科目</TableHead>
+                )}
+                {extraColumns.payFrequency && <TableHead>同步频率</TableHead>}
+                <TableHead className='w-[150px]'>连通性</TableHead>
+                <TableHead className='w-[220px]'>数据校验</TableHead>
+                <TableHead className='w-[68px] text-center'>启用</TableHead>
+                <TableHead className='w-[56px] text-right'>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {paymentBankList.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className='cursor-pointer'
+                  onClick={() => openDatasetCleaning(item.id, item.accountName)}
+                >
                   <TableCell>
-                    <div className='flex flex-col gap-0.5'>
-                      <div className='flex items-center gap-2'>
-                        <span className='font-medium'>{item.accountName}</span>
-                        <span className='font-mono text-xs text-muted-foreground'>
+                    <div className='flex max-w-[250px] flex-col gap-0.5'>
+                      <div className='flex items-center gap-1.5'>
+                        <span
+                          className='truncate font-medium'
+                          title={item.accountName}
+                        >
+                          {item.accountName}
+                        </span>
+                        <span className='shrink-0 font-mono text-xs text-muted-foreground'>
                           ****{item.accountSuffix}
                         </span>
                       </div>
-                      <span className='text-xs text-muted-foreground'>
-                        机构：{item.institution} · {item.syncFrequency}
+                      <span
+                        className='truncate text-xs text-muted-foreground'
+                        title={item.institution}
+                      >
+                        {item.institution}
                       </span>
-                      {renderDatasetBadge(item.id)}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant='secondary' className='font-mono text-xs'>
-                      {item.currency}
-                    </Badge>
+                    {renderModeAndDatasets(item.currency, item.id)}
                   </TableCell>
-                  <TableCell>
-                    <Badge variant='outline' className='font-normal'>
+                  {extraColumns.paySyncMethod && (
+                    <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
                       {item.syncMethod}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <code className='rounded bg-muted px-2 py-0.5 font-mono text-xs'>
+                    </TableCell>
+                  )}
+                  {extraColumns.payGlAccount && (
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
                       {item.glAccount}
-                    </code>
-                  </TableCell>
+                    </TableCell>
+                  )}
+                  {extraColumns.payFrequency && (
+                    <TableCell className='text-xs text-muted-foreground whitespace-nowrap'>
+                      {item.syncFrequency}
+                    </TableCell>
+                  )}
                   <TableCell>
-                    <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                      <span className='tabular-nums'>
-                        连通正常 · {item.lastSyncAt}
-                      </span>
-                    </div>
+                    {renderConnectivityCell(item.status, item.lastSyncAt)}
                   </TableCell>
                   <TableCell>{renderValidationCell(item.id)}</TableCell>
-                  <TableCell className='text-center'>
+                  <TableCell
+                    className='text-center'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Switch
                       checked={item.enabled}
                       onCheckedChange={(checked) => {
@@ -553,7 +713,10 @@ export function ConnectorsTab({
                       aria-label={`切换 ${item.accountName} 状态`}
                     />
                   </TableCell>
-                  <TableCell className='text-right'>
+                  <TableCell
+                    className='text-right'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -603,71 +766,82 @@ export function ConnectorsTab({
         </div>
       </TabsContent>
 
-      {/* Tab 3: ERP 与中台 */}
+      {/* Tab 3: ERP 与中台 (6 default columns) */}
       <TabsContent value='erp-mid' className='m-0'>
         <div className='rounded-lg border bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[240px]'>系统名称 / 挂接数据集</TableHead>
-                <TableHead>接入方向</TableHead>
-                <TableHead>连接方式</TableHead>
-                <TableHead>账套 / 主体编码</TableHead>
-                <TableHead>连通性</TableHead>
-                <TableHead>数据校验</TableHead>
-                <TableHead className='text-center'>启用</TableHead>
-                <TableHead className='text-right'>操作</TableHead>
+                <TableHead className='w-[260px]'>系统名称</TableHead>
+                <TableHead className='w-[160px]'>接入方向 / 数据集</TableHead>
+                {extraColumns.erpConnectionMethod && (
+                  <TableHead>连接方式</TableHead>
+                )}
+                {extraColumns.erpLedgerCode && (
+                  <TableHead>账套 / 主体编码</TableHead>
+                )}
+                {extraColumns.erpEndpoint && <TableHead>接口端点</TableHead>}
+                <TableHead className='w-[150px]'>连通性</TableHead>
+                <TableHead className='w-[220px]'>数据校验</TableHead>
+                <TableHead className='w-[68px] text-center'>启用</TableHead>
+                <TableHead className='w-[56px] text-right'>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {erpMidList.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className='cursor-pointer'
+                  onClick={() => openDatasetCleaning(item.id, item.name)}
+                >
                   <TableCell>
-                    <div className='flex flex-col gap-0.5'>
-                      <span className='font-medium'>{item.name}</span>
-                      <span className='line-clamp-1 font-mono text-[11px] text-muted-foreground'>
-                        {item.endpoint}
+                    <div className='flex max-w-[250px] flex-col gap-0.5'>
+                      <span className='truncate font-medium' title={item.name}>
+                        {item.name}
                       </span>
-                      {renderDatasetBadge(item.id)}
+                      <span
+                        className='truncate font-mono text-xs text-muted-foreground'
+                        title={item.ledgerOrEntityCode}
+                      >
+                        {item.ledgerOrEntityCode}
+                      </span>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant={
-                        item.direction === '下游凭证推送'
-                          ? 'secondary'
-                          : 'outline'
-                      }
-                      className='text-xs font-normal'
-                    >
-                      {item.direction}
-                    </Badge>
+                    {renderModeAndDatasets(item.direction, item.id)}
                   </TableCell>
-                  <TableCell>
-                    <Badge variant='outline' className='font-mono text-xs font-normal'>
+                  {extraColumns.erpConnectionMethod && (
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
                       {item.connectionMethod}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className='flex flex-col gap-0.5 text-xs'>
-                      <span className='font-mono'>{item.ledgerOrEntityCode}</span>
-                      {item.direction === '下游凭证推送' && (
-                        <span className='text-[11px] text-muted-foreground'>
-                          凭证自动推送：{item.voucherPushEnabled ? '已开启' : '已关闭'}
+                    </TableCell>
+                  )}
+                  {extraColumns.erpLedgerCode && (
+                    <TableCell>
+                      <div className='flex flex-col gap-0.5 text-xs'>
+                        <span className='font-mono'>
+                          {item.ledgerOrEntityCode}
                         </span>
-                      )}
-                    </div>
-                  </TableCell>
+                        {item.direction === '下游凭证推送' && (
+                          <span className='text-[11px] text-muted-foreground'>
+                            自动推凭证：{item.voucherPushEnabled ? '开启' : '关闭'}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+                  {extraColumns.erpEndpoint && (
+                    <TableCell className='max-w-[220px] truncate font-mono text-xs text-muted-foreground'>
+                      <span title={item.endpoint}>{item.endpoint}</span>
+                    </TableCell>
+                  )}
                   <TableCell>
-                    <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                      <span className='tabular-nums'>
-                        连通正常 · {item.lastSyncAt}
-                      </span>
-                    </div>
+                    {renderConnectivityCell(item.status, item.lastSyncAt)}
                   </TableCell>
                   <TableCell>{renderValidationCell(item.id)}</TableCell>
-                  <TableCell className='text-center'>
+                  <TableCell
+                    className='text-center'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Switch
                       checked={item.enabled}
                       onCheckedChange={(checked) => {
@@ -679,7 +853,10 @@ export function ConnectorsTab({
                       aria-label={`切换 ${item.name} 状态`}
                     />
                   </TableCell>
-                  <TableCell className='text-right'>
+                  <TableCell
+                    className='text-right'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -723,57 +900,73 @@ export function ConnectorsTab({
         </div>
       </TabsContent>
 
-      {/* Tab 4: 广告平台 */}
+      {/* Tab 4: 广告平台 (6 default columns) */}
       <TabsContent value='ads' className='m-0'>
         <div className='rounded-lg border bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className='w-[220px]'>广告平台 / 挂接数据集</TableHead>
-                <TableHead>广告账户 Profile ID</TableHead>
-                <TableHead>归因窗口</TableHead>
-                <TableHead>品牌广告分摊口径</TableHead>
-                <TableHead>连通性</TableHead>
-                <TableHead>数据校验</TableHead>
-                <TableHead className='text-center'>启用</TableHead>
-                <TableHead className='text-right'>操作</TableHead>
+                <TableHead className='w-[260px]'>广告平台</TableHead>
+                <TableHead className='w-[150px]'>归因窗口 / 数据集</TableHead>
+                {extraColumns.adProfileId && <TableHead>Profile ID</TableHead>}
+                {extraColumns.adAllocationBasis && (
+                  <TableHead>品牌广告分摊口径</TableHead>
+                )}
+                <TableHead className='w-[150px]'>连通性</TableHead>
+                <TableHead className='w-[220px]'>数据校验</TableHead>
+                <TableHead className='w-[68px] text-center'>启用</TableHead>
+                <TableHead className='w-[56px] text-right'>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {adPlatformList.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className='cursor-pointer'
+                  onClick={() => openDatasetCleaning(item.id, item.platform)}
+                >
                   <TableCell>
-                    <div className='flex flex-col gap-0.5'>
-                      <span className='font-medium'>{item.platform}</span>
-                      {renderDatasetBadge(item.id)}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <code className='rounded bg-muted px-2 py-0.5 font-mono text-xs'>
-                      {item.profileId}
-                    </code>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant='outline'
-                      className='border-sky-500/30 bg-sky-500/5 text-xs font-normal text-sky-700 tabular-nums dark:text-sky-300'
-                    >
-                      {item.attributionWindow}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className='text-xs text-muted-foreground'>
-                    {item.brandAllocationBasis}
-                  </TableCell>
-                  <TableCell>
-                    <div className='flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400'>
-                      <CheckCircle2 className='h-3.5 w-3.5 shrink-0' />
-                      <span className='tabular-nums'>
-                        连通正常 · {item.lastSyncAt}
+                    <div className='flex max-w-[250px] flex-col gap-0.5'>
+                      <span
+                        className='truncate font-medium'
+                        title={item.platform}
+                      >
+                        {item.platform}
+                      </span>
+                      <span
+                        className='truncate font-mono text-xs text-muted-foreground'
+                        title={item.profileId}
+                      >
+                        {item.profileId}
                       </span>
                     </div>
                   </TableCell>
+                  <TableCell>
+                    {renderModeAndDatasets(
+                      `归因 ${item.attributionWindow}`,
+                      item.id
+                    )}
+                  </TableCell>
+                  {extraColumns.adProfileId && (
+                    <TableCell className='font-mono text-xs text-muted-foreground whitespace-nowrap'>
+                      {item.profileId}
+                    </TableCell>
+                  )}
+                  {extraColumns.adAllocationBasis && (
+                    <TableCell className='max-w-[240px] truncate text-xs text-muted-foreground'>
+                      <span title={item.brandAllocationBasis}>
+                        {item.brandAllocationBasis}
+                      </span>
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    {renderConnectivityCell(item.status, item.lastSyncAt)}
+                  </TableCell>
                   <TableCell>{renderValidationCell(item.id)}</TableCell>
-                  <TableCell className='text-center'>
+                  <TableCell
+                    className='text-center'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Switch
                       checked={item.enabled}
                       onCheckedChange={(checked) => {
@@ -785,7 +978,10 @@ export function ConnectorsTab({
                       aria-label={`切换 ${item.platform} 状态`}
                     />
                   </TableCell>
-                  <TableCell className='text-right'>
+                  <TableCell
+                    className='text-right'
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -842,10 +1038,7 @@ export function ConnectorsTab({
           if (!open) setEditingEcom(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Store className='h-4 w-4 text-primary' />
@@ -860,6 +1053,29 @@ export function ConnectorsTab({
           {editingEcom && (
             <div className='flex-1 overflow-y-auto px-6 py-5'>
               <div className='flex flex-col gap-4'>
+                <div className='grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3.5 text-xs sm:grid-cols-3'>
+                  <div>
+                    <div className='text-muted-foreground'>授权 / 协议</div>
+                    <div className='mt-0.5 font-mono font-medium'>
+                      {editingEcom.authMethod}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>最近同步</div>
+                    <div className='mt-0.5 tabular-nums font-medium'>
+                      {editingEcom.lastSyncAt}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>挂接数据集</div>
+                    <div className='mt-0.5 font-medium'>
+                      {getConnectorDatasetMeta(editingEcom.id).datasetNames.join(
+                        ' · '
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className='space-y-2'>
                   <Label htmlFor='ecom-seller-id'>Seller / Vendor ID</Label>
                   <Input
@@ -899,7 +1115,8 @@ export function ConnectorsTab({
                       价外税自动剔除（Sales Tax / VAT）
                     </Label>
                     <p className='text-xs text-muted-foreground'>
-                      开启后，平台代收代缴的美国各州销售税与欧洲 VAT 不计入净销售额与毛利基数
+                      开启后，平台代收代缴的美国各州销售税与欧洲 VAT
+                      不计入净销售额与毛利基数
                     </p>
                   </div>
                   <Switch
@@ -930,10 +1147,7 @@ export function ConnectorsTab({
           if (!open) setEditingPay(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Landmark className='h-4 w-4 text-primary' />
@@ -948,6 +1162,29 @@ export function ConnectorsTab({
           {editingPay && (
             <div className='flex-1 overflow-y-auto px-6 py-5'>
               <div className='flex flex-col gap-4'>
+                <div className='grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3.5 text-xs sm:grid-cols-3'>
+                  <div>
+                    <div className='text-muted-foreground'>同步方式</div>
+                    <div className='mt-0.5 font-medium'>
+                      {editingPay.syncMethod}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>最近同步</div>
+                    <div className='mt-0.5 tabular-nums font-medium'>
+                      {editingPay.lastSyncAt}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>挂接数据集</div>
+                    <div className='mt-0.5 font-medium'>
+                      {getConnectorDatasetMeta(editingPay.id).datasetNames.join(
+                        ' · '
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
                   <div className='space-y-2'>
                     <Label htmlFor='pay-suffix'>账户后缀（后 4 位）</Label>
@@ -1023,10 +1260,7 @@ export function ConnectorsTab({
           if (!open) setEditingErp(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Building2 className='h-4 w-4 text-primary' />
@@ -1041,6 +1275,29 @@ export function ConnectorsTab({
           {editingErp && (
             <div className='flex-1 overflow-y-auto px-6 py-5'>
               <div className='flex flex-col gap-4'>
+                <div className='grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3.5 text-xs sm:grid-cols-3'>
+                  <div>
+                    <div className='text-muted-foreground'>连接协议</div>
+                    <div className='mt-0.5 font-mono font-medium'>
+                      {editingErp.connectionMethod}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>最近同步</div>
+                    <div className='mt-0.5 tabular-nums font-medium'>
+                      {editingErp.lastSyncAt}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>挂接数据集</div>
+                    <div className='mt-0.5 font-medium'>
+                      {getConnectorDatasetMeta(editingErp.id).datasetNames.join(
+                        ' · '
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className='space-y-2'>
                   <Label htmlFor='erp-endpoint'>接口 Endpoint / 连接串</Label>
                   <Input
@@ -1100,10 +1357,7 @@ export function ConnectorsTab({
           if (!open) setEditingAd(null)
         }}
       >
-        <SheetContent
-          side='right'
-          className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-        >
+        <SheetContent side='right' size='l2'>
           <SheetHeader className='border-b px-6 py-4 pe-12'>
             <SheetTitle className='flex items-center gap-2'>
               <Megaphone className='h-4 w-4 text-primary' />
@@ -1117,6 +1371,23 @@ export function ConnectorsTab({
           {editingAd && (
             <div className='flex-1 overflow-y-auto px-6 py-5'>
               <div className='flex flex-col gap-4'>
+                <div className='grid grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3.5 text-xs sm:grid-cols-2'>
+                  <div>
+                    <div className='text-muted-foreground'>最近同步</div>
+                    <div className='mt-0.5 tabular-nums font-medium'>
+                      {editingAd.lastSyncAt}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>挂接数据集</div>
+                    <div className='mt-0.5 font-medium'>
+                      {getConnectorDatasetMeta(editingAd.id).datasetNames.join(
+                        ' · '
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className='space-y-2'>
                   <Label htmlFor='ad-profile-id'>广告账户 Profile ID</Label>
                   <Input
@@ -1168,7 +1439,8 @@ export function ConnectorsTab({
                     </SelectContent>
                   </Select>
                   <p className='text-xs text-muted-foreground'>
-                    无法直归单品的品牌词与店铺级广告花费将按此规则分摊至 SKU 损益表。
+                    无法直归单品的品牌词与店铺级广告花费将按此规则分摊至 SKU
+                    损益表。
                   </p>
                 </div>
               </div>

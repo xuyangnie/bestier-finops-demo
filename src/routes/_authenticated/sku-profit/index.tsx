@@ -8,14 +8,15 @@ import {
   Eye,
   FileSearch,
   GitCompareArrows,
+  HelpCircle,
   MoreHorizontal,
   RotateCcw,
   Search as SearchIcon,
   ShieldCheck,
   TrendingDown,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/ui/status-dot'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -76,13 +77,6 @@ import { useSkuProfit } from '@/features/sku-profit/sku-profit-context'
 export const Route = createFileRoute('/_authenticated/sku-profit/')({
   component: SkuProfitLedgerPage,
 })
-
-const CHANNEL_BADGE_CLASS: Record<ChannelMode, string> = {
-  '3P': 'bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-400',
-  DSV: 'bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-400',
-  DI: 'bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-400',
-  DTC: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-400',
-}
 
 const CHANNEL_CALIBER_MATRIX: {
   mode: ChannelMode
@@ -262,37 +256,53 @@ function SkuProfitLedgerPage() {
   const renderStatusBadge = (row: ComputedSkuProfitRow) => {
     if (row.statusCode === 'pending_rent') {
       return (
-        <Button
+        <button
           type='button'
-          variant='ghost'
-          size='sm'
-          className='h-6 px-2 text-[11px] font-medium text-amber-700 hover:bg-amber-500/15 dark:text-amber-300'
+          className='inline-flex items-center rounded px-1.5 py-0.5 transition-colors hover:bg-amber-500/10'
           onClick={(e) => {
             e.stopPropagation()
             goToRentAllocation()
           }}
         >
-          <span className='mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500' />
-          {row.statusLabel}
-        </Button>
+          <StatusDot tone='warning' label={row.statusLabel} />
+        </button>
       )
     }
 
-    const badgeStyle =
-      row.statusCode === 'published_v2'
-        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-        : row.statusCode === 'loss_warning'
-          ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-          : row.statusCode === 'dispute_pending'
-            ? 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-            : 'border-border bg-muted/40 text-muted-foreground'
+    if (
+      row.statusCode === 'published_v2' ||
+      row.statusCode === 'loss_warning' ||
+      row.statusCode === 'dispute_pending'
+    ) {
+      const tone =
+        row.statusCode === 'published_v2'
+          ? 'success'
+          : row.statusCode === 'loss_warning'
+            ? 'danger'
+            : 'warning'
+
+      return (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className='inline-flex cursor-default items-center'>
+              <StatusDot tone={tone} label={row.statusLabel} />
+            </span>
+          </TooltipTrigger>
+          {row.statusReason && (
+            <TooltipContent side='top' className='max-w-xs text-xs'>
+              {row.statusReason}
+            </TooltipContent>
+          )}
+        </Tooltip>
+      )
+    }
 
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant='outline' className={`text-[11px] font-normal ${badgeStyle}`}>
+          <span className='cursor-default text-xs text-muted-foreground whitespace-nowrap'>
             {row.statusLabel}
-          </Badge>
+          </span>
         </TooltipTrigger>
         {row.statusReason && (
           <TooltipContent side='top' className='max-w-xs text-xs'>
@@ -319,22 +329,37 @@ function SkuProfitLedgerPage() {
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2.5'>
             <h1 className='text-2xl font-bold tracking-tight'>SKU 利润表</h1>
-            <Badge variant='secondary' className='font-mono text-xs font-normal'>
-              {DEFAULT_PERIOD}
-            </Badge>
-            <Badge variant='outline' className='text-xs font-normal text-muted-foreground'>
-              {DEFAULT_ENTITY}
-            </Badge>
-            <Badge
-              variant='outline'
-              className={
-                rentPublished
-                  ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-500/10 font-mono text-xs text-amber-700 dark:text-amber-300'
-              }
-            >
-              {rentPublished ? '当前口径 v2' : '当前口径 v1 · 待分摊仓租'}
-            </Badge>
+            <span className='inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
+              <StatusDot
+                tone={rentPublished ? 'success' : 'warning'}
+                label={`${DEFAULT_PERIOD} · ${rentPublished ? '口径 v2' : '口径 v1 · 待分摊仓租'}`}
+                className='font-mono'
+              />
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  className='inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                  aria-label='账期与口径说明'
+                >
+                  <HelpCircle className='h-3.5 w-3.5' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side='bottom' className='max-w-xs space-y-1 text-xs'>
+                <p>核算主体：{DEFAULT_ENTITY}</p>
+                <p>
+                  当前账期：{DEFAULT_PERIOD}（
+                  {rentPublished
+                    ? '口径 v2 · 已含 2 月美仓 A 仓租分摊'
+                    : '口径 v1 · 尚有 2 月美仓 A 仓租待分摊'}
+                  ）
+                </p>
+                <p className='text-muted-foreground'>
+                  当前展示 8 条重点 SKU 样本（非集团全量），支持按渠道/亏损状态筛选。
+                </p>
+              </TooltipContent>
+            </Tooltip>
           </div>
 
           <div className='flex flex-wrap items-center gap-2'>
@@ -366,10 +391,7 @@ function SkuProfitLedgerPage() {
                   口径说明
                 </Button>
               </SheetTrigger>
-              <SheetContent
-                side='right'
-                className='flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-3/4 sm:max-w-[75vw]'
-              >
+              <SheetContent side='right' size='l2'>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
                   <SheetTitle>贡献利润口径与公共费用分摊规则</SheetTitle>
                   <SheetDescription className='text-xs'>
@@ -437,12 +459,9 @@ function SkuProfitLedgerPage() {
                             {CHANNEL_CALIBER_MATRIX.map((item) => (
                               <TableRow key={item.mode}>
                                 <TableCell>
-                                  <Badge
-                                    variant='outline'
-                                    className={CHANNEL_BADGE_CLASS[item.mode]}
-                                  >
+                                  <span className='inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground'>
                                     {item.mode}
-                                  </Badge>
+                                  </span>
                                 </TableCell>
                                 <TableCell className='whitespace-normal text-xs'>
                                   {item.commission}
@@ -580,9 +599,6 @@ function SkuProfitLedgerPage() {
           </div>
 
           <div className='flex items-center gap-2'>
-            <span className='hidden text-xs text-muted-foreground lg:inline'>
-              当前筛选样本（8 条重点 SKU，非集团全量）
-            </span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -714,9 +730,7 @@ function SkuProfitLedgerPage() {
                       className={`cursor-pointer ${
                         isHighlighted
                           ? 'bg-emerald-500/10 hover:bg-emerald-500/15'
-                          : isLoss
-                            ? 'bg-rose-500/[0.03] hover:bg-rose-500/[0.06]'
-                            : 'hover:bg-muted/40'
+                          : 'hover:bg-muted/40'
                       }`}
                       onClick={() => {
                         setHighlightedRowId(row.id)
@@ -739,12 +753,9 @@ function SkuProfitLedgerPage() {
                         </Tooltip>
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          variant='outline'
-                          className={`h-5 px-1.5 text-[11px] font-medium ${CHANNEL_BADGE_CLASS[row.channelMode]}`}
-                        >
+                        <span className='inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground'>
                           {row.channelMode}
-                        </Badge>
+                        </span>
                       </TableCell>
                       <TableCell className='text-xs text-muted-foreground'>
                         {row.channelSite}

@@ -1,8 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Download } from 'lucide-react'
+import { Download, HelpCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -45,20 +50,34 @@ function DataGovernanceMetricsPage() {
       <Main className='flex flex-1 flex-col gap-5'>
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
-            <div className='flex flex-wrap items-center gap-2.5'>
+            <div className='flex items-center gap-2'>
               <h1 className='text-2xl font-bold tracking-tight'>
                 指标口径字典
               </h1>
-              <Badge variant='secondary'>单一事实源 · 三方确认</Badge>
-              <Badge
-                variant='outline'
-                className='border-emerald-500/40 bg-emerald-500/10 font-mono text-xs text-emerald-700 dark:text-emerald-300'
-              >
-                口径版本 v2.4 · 账期 2026-02
-              </Badge>
+              <span className='rounded bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground'>
+                v2.4 · 2026-02
+              </span>
+              <TooltipProvider delayDuration={150}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type='button'
+                      size='icon'
+                      variant='ghost'
+                      className='h-6 w-6 text-muted-foreground hover:text-foreground'
+                      aria-label='口径字典说明'
+                    >
+                      <HelpCircle className='h-4 w-4' />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side='bottom' className='max-w-xs text-xs'>
+                    单一事实源 · 运营 / 供应链 / 财务三方确认。当前为经营分析口径约定，不替代法定会计政策。
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
             <p className='mt-1 text-sm text-muted-foreground'>
-              统一维护全渠道经营分析指标的定义、公式、算例与三方确认记录（经营口径约定，不替代法定会计政策）
+              统一维护全渠道经营分析指标的定义、公式、算例与三方确认记录
             </p>
           </div>
 

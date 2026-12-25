@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -67,29 +67,21 @@ function ConfigCenterConnectorsPage() {
         </div>
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-6'>
-        <div className='flex flex-wrap items-start justify-between gap-4'>
+      <Main className='flex flex-1 flex-col gap-5'>
+        <div className='flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>外部系统接入</h1>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              按业务类型分标签管理电商平台、支付与银行、ERP
-              与中台及广告平台的差异化接入凭据、科目映射与归因参数
+            <p className='mt-0.5 text-sm text-muted-foreground'>
+              按业务类型管理电商平台、支付与银行、ERP
+              与中台及广告平台的接入凭据、数据集清洗与归因参数
             </p>
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Badge
-              variant='outline'
-              className='px-3 py-1 text-xs font-normal tabular-nums'
-            >
+          <div className='flex flex-wrap items-center gap-3'>
+            <span className='text-xs text-muted-foreground tabular-nums'>
               已启用 {enabledCount} / {totalCount}
-            </Badge>
+            </span>
             {warningCount > 0 && (
-              <Badge
-                variant='outline'
-                className='border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-700 tabular-nums dark:text-amber-300'
-              >
-                {warningCount} 个解析告警
-              </Badge>
+              <StatusDot tone='warning' label={`${warningCount} 个解析告警`} />
             )}
             <BusinessFlowMoreButton
               flowId='connectors'

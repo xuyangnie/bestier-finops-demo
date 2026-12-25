@@ -46,6 +46,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { StatusDot, type StatusDotTone } from '@/components/ui/status-dot'
 import {
   Table,
   TableBody,
@@ -63,7 +64,6 @@ import {
 import {
   type BusinessReconRecord,
   type BusinessReconStatus,
-  type FundingProgressStatus,
   type FundingReconRecord,
   type FundingReconStatus,
   type ReconLayer,
@@ -94,77 +94,54 @@ export interface FundingReconTableProps extends BaseReconTableProps {
 const ALL_CHANNELS = 'ALL'
 const ALL_STATUSES = 'ALL'
 
-function getBusinessStatusBadgeClass(status: BusinessReconStatus): string {
+function sanitizeDemoText(text: string): string {
+  return text
+    .replace(/^主演示链路[：:]\s*/, '')
+    .replace(/^样例\s*[A-F](?:\/[A-F])?[：:]\s*/, '')
+}
+
+function getBusinessStatusTone(status: BusinessReconStatus): StatusDotTone {
   switch (status) {
     case '已对平':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
     case '跨日已平':
-      return 'border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300'
+      return 'success'
     case '跨日挂账':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+      return 'info'
     case '业务单边':
     case '渠道单边':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
     case '金额不符':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
   }
 }
 
-function getEventTypeBadgeClass(
-  eventType: BusinessReconRecord['eventType']
-): string {
-  switch (eventType) {
-    case '销售':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-    case '退款':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-    case '冲正':
-      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-  }
-}
-
-function getSettlementStatusBadgeClass(status: SettlementReconStatus): string {
+function getSettlementStatusTone(status: SettlementReconStatus): StatusDotTone {
   switch (status) {
     case '已对平':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '结算差异':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+      return 'danger'
     case '申诉中':
-      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-    case '待出账':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
     case '缺计算依据':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
+    case '待出账':
+      return 'neutral'
   }
 }
 
-function getFundingProgressBadgeClass(status: FundingProgressStatus): string {
-  switch (status) {
-    case '足额到账':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-    case '部分到账':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-    case '在途':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-    case '待打款':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
-  }
-}
-
-function getFundingReconBadgeClass(status: FundingReconStatus): string {
+function getFundingReconTone(status: FundingReconStatus): StatusDotTone {
   switch (status) {
     case '已对平':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      return 'success'
     case '部分到账 · 待核':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      return 'warning'
     case '资金短款':
-      return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-    case '在途待核':
-      return 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-    case '待打款':
-      return 'border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300'
     case '孤立流水':
-      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+      return 'danger'
+    case '在途待核':
+      return 'info'
+    case '待打款':
+      return 'neutral'
   }
 }
 
@@ -176,15 +153,16 @@ function getDiffTextClass(amount: number | null): string {
 }
 
 function TruncatedNoteCell({ text }: { text: string }) {
+  const clean = sanitizeDemoText(text)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <div className='max-w-[180px] cursor-default truncate text-xs text-muted-foreground'>
-          {text}
+          {clean}
         </div>
       </TooltipTrigger>
       <TooltipContent side='top' className='max-w-xs text-xs leading-relaxed'>
-        {text}
+        {clean}
       </TooltipContent>
     </Tooltip>
   )
@@ -436,7 +414,7 @@ export function BusinessReconTable({
         </div>
 
         {/* Table */}
-        <div className='rounded-md border'>
+        <div className='overflow-x-auto rounded-md border'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -495,13 +473,8 @@ export function BusinessReconTable({
                         </TableCell>
                       )}
                       {visibleCols.eventType && (
-                        <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={getEventTypeBadgeClass(record.eventType)}
-                          >
-                            {record.eventType}
-                          </Badge>
+                        <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
+                          {record.eventType}
                         </TableCell>
                       )}
                       {visibleCols.sku && (
@@ -561,14 +534,10 @@ export function BusinessReconTable({
                       )}
                       {visibleCols.status && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={getBusinessStatusBadgeClass(
-                              record.status
-                            )}
-                          >
-                            {record.status}
-                          </Badge>
+                          <StatusDot
+                            tone={getBusinessStatusTone(record.status)}
+                            label={record.status}
+                          />
                         </TableCell>
                       )}
                       {visibleCols.note && (
@@ -658,33 +627,21 @@ export function BusinessReconTable({
             if (!open) setSelectedId(null)
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedRecord && (
               <>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
+                  <div className='flex flex-wrap items-center gap-2.5'>
                     <SheetTitle className='font-mono text-base'>
                       业务对账明细 · {selectedRecord.orderNo}
                     </SheetTitle>
-                    <Badge
-                      variant='outline'
-                      className={getEventTypeBadgeClass(
-                        selectedRecord.eventType
-                      )}
-                    >
+                    <span className='text-xs text-muted-foreground'>
                       {selectedRecord.eventType}
-                    </Badge>
-                    <Badge
-                      variant='outline'
-                      className={getBusinessStatusBadgeClass(
-                        selectedRecord.status
-                      )}
-                    >
-                      {selectedRecord.status}
-                    </Badge>
+                    </span>
+                    <StatusDot
+                      tone={getBusinessStatusTone(selectedRecord.status)}
+                      label={selectedRecord.status}
+                    />
                   </div>
                   <SheetDescription>
                     {selectedRecord.entity} · {selectedRecord.channel} · 交易日{' '}
@@ -912,7 +869,9 @@ export function BusinessReconTable({
                     <div className='mb-1 text-xs font-medium text-muted-foreground'>
                       核对说明
                     </div>
-                    <p className='leading-relaxed'>{selectedRecord.note}</p>
+                    <p className='leading-relaxed'>
+                      {sanitizeDemoText(selectedRecord.note)}
+                    </p>
                   </div>
                 </div>
 
@@ -1172,7 +1131,7 @@ export function SettlementReconTable({
         </div>
 
         {/* Table */}
-        <div className='rounded-md border'>
+        <div className='overflow-x-auto rounded-md border'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -1233,7 +1192,7 @@ export function SettlementReconTable({
                         </TableCell>
                       )}
                       {visibleCols.ruleBasisLabel && (
-                        <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
+                        <TableCell className='max-w-[180px] truncate text-xs text-muted-foreground'>
                           {record.ruleBasisLabel}
                         </TableCell>
                       )}
@@ -1265,14 +1224,10 @@ export function SettlementReconTable({
                       )}
                       {visibleCols.status && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={getSettlementStatusBadgeClass(
-                              record.status
-                            )}
-                          >
-                            {record.status}
-                          </Badge>
+                          <StatusDot
+                            tone={getSettlementStatusTone(record.status)}
+                            label={record.status}
+                          />
                         </TableCell>
                       )}
                       {visibleCols.note && (
@@ -1364,25 +1319,18 @@ export function SettlementReconTable({
             if (!open) setSelectedId(null)
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedRecord && (
               <>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
+                  <div className='flex flex-wrap items-center gap-2.5'>
                     <SheetTitle className='font-mono text-base'>
                       结算对账明细 · {selectedRecord.settlementId}
                     </SheetTitle>
-                    <Badge
-                      variant='outline'
-                      className={getSettlementStatusBadgeClass(
-                        selectedRecord.status
-                      )}
-                    >
-                      {selectedRecord.status}
-                    </Badge>
+                    <StatusDot
+                      tone={getSettlementStatusTone(selectedRecord.status)}
+                      label={selectedRecord.status}
+                    />
                   </div>
                   <SheetDescription>
                     {selectedRecord.entity} · {selectedRecord.channel} · 结算周期{' '}
@@ -1455,7 +1403,7 @@ export function SettlementReconTable({
                             ）
                           </div>
                           <div className='text-xs text-muted-foreground'>
-                            {selectedRecord.note}
+                            {sanitizeDemoText(selectedRecord.note)}
                           </div>
                         </div>
                       </div>
@@ -1883,7 +1831,7 @@ export function FundingReconTable({
         </div>
 
         {/* Table */}
-        <div className='rounded-md border'>
+        <div className='overflow-x-auto rounded-md border'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -1958,7 +1906,7 @@ export function FundingReconTable({
                         </TableCell>
                       )}
                       {visibleCols.bankAccount && (
-                        <TableCell className='whitespace-nowrap text-xs'>
+                        <TableCell className='max-w-[150px] truncate text-xs'>
                           {record.bankAccount}
                         </TableCell>
                       )}
@@ -1994,27 +1942,16 @@ export function FundingReconTable({
                         </TableCell>
                       )}
                       {visibleCols.progressStatus && (
-                        <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={getFundingProgressBadgeClass(
-                              record.progressStatus
-                            )}
-                          >
-                            {record.progressStatus}
-                          </Badge>
+                        <TableCell className='whitespace-nowrap text-xs text-muted-foreground'>
+                          {record.progressStatus}
                         </TableCell>
                       )}
                       {visibleCols.reconStatus && (
                         <TableCell className='whitespace-nowrap'>
-                          <Badge
-                            variant='outline'
-                            className={getFundingReconBadgeClass(
-                              record.reconStatus
-                            )}
-                          >
-                            {record.reconStatus}
-                          </Badge>
+                          <StatusDot
+                            tone={getFundingReconTone(record.reconStatus)}
+                            label={record.reconStatus}
+                          />
                         </TableCell>
                       )}
                       {visibleCols.note && (
@@ -2104,33 +2041,21 @@ export function FundingReconTable({
             if (!open) setSelectedId(null)
           }}
         >
-          <SheetContent
-            side='right'
-            className='flex w-full flex-col gap-0 p-0 sm:w-3/4 sm:max-w-[75vw]'
-          >
+          <SheetContent side='right' size='l2'>
             {selectedRecord && (
               <>
                 <SheetHeader className='border-b px-6 py-4 pe-12'>
-                  <div className='flex flex-wrap items-center gap-2'>
+                  <div className='flex flex-wrap items-center gap-2.5'>
                     <SheetTitle className='font-mono text-base'>
                       资金对账明细 · {selectedRecord.payoutId ?? '孤立银行流水'}
                     </SheetTitle>
-                    <Badge
-                      variant='outline'
-                      className={getFundingProgressBadgeClass(
-                        selectedRecord.progressStatus
-                      )}
-                    >
+                    <span className='text-xs text-muted-foreground'>
                       {selectedRecord.progressStatus}
-                    </Badge>
-                    <Badge
-                      variant='outline'
-                      className={getFundingReconBadgeClass(
-                        selectedRecord.reconStatus
-                      )}
-                    >
-                      {selectedRecord.reconStatus}
-                    </Badge>
+                    </span>
+                    <StatusDot
+                      tone={getFundingReconTone(selectedRecord.reconStatus)}
+                      label={selectedRecord.reconStatus}
+                    />
                   </div>
                   <SheetDescription>
                     {selectedRecord.entity} · {selectedRecord.channel} · 收款账户{' '}
@@ -2367,7 +2292,9 @@ export function FundingReconTable({
                     <div className='mb-1 text-xs font-medium text-muted-foreground'>
                       核对说明
                     </div>
-                    <p className='leading-relaxed'>{selectedRecord.note}</p>
+                    <p className='leading-relaxed'>
+                      {sanitizeDemoText(selectedRecord.note)}
+                    </p>
                   </div>
                 </div>
 

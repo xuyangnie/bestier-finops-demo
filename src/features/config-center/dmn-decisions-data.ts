@@ -168,7 +168,7 @@ export const INITIAL_DMN_DECISIONS: DmnDecisionItem[] = [
       effectiveFrom: '2026-02-01',
       effectiveTo: null,
       publishedAt: '2026-02-01 09:30',
-      approvedBy: '财务复核 · 林敏（模拟）',
+      approvedBy: '财务复核 · 林敏',
       changeLog: '固化缺扣款依据优先拦截（R1），明确缺原单暂挂审批边界（R3）。',
       rules: [
         {
@@ -249,7 +249,7 @@ export const INITIAL_DMN_DECISIONS: DmnDecisionItem[] = [
         effectiveFrom: '2026-01-01',
         effectiveTo: '2026-01-31',
         publishedAt: '2026-01-01 10:00',
-        approvedBy: '财务复核 · 林敏（模拟）',
+        approvedBy: '财务复核 · 林敏',
         changeLog: '初版上线：支持正常退款制证与人工兜底，尚未开放缺原单暂挂路径。',
         rules: [
           {
@@ -401,7 +401,7 @@ export function formatCellDisplay(
   }
   if (value === true) return '是'
   if (value === false) return '否'
-  return '任意'
+  return '-'
 }
 
 export function formatJudgmentDisplay(

@@ -1,16 +1,22 @@
 import { Link } from '@tanstack/react-router'
+import { ChevronRight, Database, Scale, Send } from 'lucide-react'
 import {
-  CheckCircle2,
-  ChevronRight,
-  Database,
-  Scale,
-  Send,
-  ShieldAlert,
-  XCircle,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+  INITIAL_DOWNSTREAM_JOBS,
+  INITIAL_RECON_JOBS,
+  INITIAL_UPSTREAM_JOBS,
+} from '../data'
 
 export type PipelineStageKey = 'upstream' | 'recon-jobs' | 'downstream'
+
+const DEFAULT_UPSTREAM_FAILED = INITIAL_UPSTREAM_JOBS.filter(
+  (j) => j.status === 'Failed'
+).length
+const DEFAULT_RECON_BLOCKED = INITIAL_RECON_JOBS.filter(
+  (j) => j.status === 'Blocked'
+).length
+const DEFAULT_DOWNSTREAM_ABNORMAL = INITIAL_DOWNSTREAM_JOBS.filter(
+  (j) => j.status !== 'Success'
+).length
 
 interface ChainStatusStripProps {
   activeStage: PipelineStageKey
@@ -21,9 +27,9 @@ interface ChainStatusStripProps {
 
 export function ChainStatusStrip({
   activeStage,
-  upstreamFailedCount = 1,
-  reconBlockedCount = 1,
-  downstreamBlockedCount = 0,
+  upstreamFailedCount = DEFAULT_UPSTREAM_FAILED,
+  reconBlockedCount = DEFAULT_RECON_BLOCKED,
+  downstreamBlockedCount = DEFAULT_DOWNSTREAM_ABNORMAL,
 }: ChainStatusStripProps) {
   const stages: {
     key: PipelineStageKey
@@ -61,15 +67,15 @@ export function ChainStatusStrip({
       icon: Send,
       statusText:
         downstreamBlockedCount > 0
-          ? `${downstreamBlockedCount} 门禁拦截`
+          ? `存在异常 (${downstreamBlockedCount})`
           : '正常',
-      tone: downstreamBlockedCount > 0 ? 'warn' : 'ok',
+      tone: downstreamBlockedCount > 0 ? 'error' : 'ok',
     },
   ]
 
   return (
-    <div className='flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-2.5'>
-      <span className='mr-1 text-xs font-medium text-muted-foreground'>
+    <div className='flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-2'>
+      <span className='mr-1 text-xs font-medium text-muted-foreground whitespace-nowrap'>
         全链路健康度
       </span>
 
@@ -77,42 +83,40 @@ export function ChainStatusStrip({
         {stages.map((stage, idx) => {
           const Icon = stage.icon
           const isActive = activeStage === stage.key
-          const badgeClass =
+          const dotClass =
             stage.tone === 'error'
-              ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400'
+              ? 'bg-rose-500'
               : stage.tone === 'warn'
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-
-          const StatusIcon =
+                ? 'bg-amber-500'
+                : 'bg-emerald-500'
+          const textClass =
             stage.tone === 'error'
-              ? XCircle
+              ? 'text-rose-600 dark:text-rose-400 font-medium'
               : stage.tone === 'warn'
-                ? ShieldAlert
-                : CheckCircle2
+                ? 'text-amber-700 dark:text-amber-400 font-medium'
+                : 'text-muted-foreground'
 
           return (
             <div key={stage.key} className='flex items-center gap-1.5'>
               <Link
                 to={stage.to}
-                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'border-primary/40 bg-primary/5 font-semibold text-foreground shadow-2xs'
-                    : 'border-transparent bg-muted/40 text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground'
+                    ? 'border-border bg-muted/60 font-medium text-foreground'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                 }`}
               >
-                <Icon className='h-3.5 w-3.5 shrink-0' />
+                <Icon className='h-3.5 w-3.5 shrink-0 text-muted-foreground' />
                 <span>{stage.label}</span>
-                <Badge
-                  variant='outline'
-                  className={`h-5 gap-1 px-1.5 text-[11px] font-medium tabular-nums ${badgeClass}`}
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs tabular-nums ${textClass}`}
                 >
-                  <StatusIcon className='h-3 w-3' />
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
                   {stage.statusText}
-                </Badge>
+                </span>
               </Link>
               {idx < stages.length - 1 && (
-                <ChevronRight className='h-3.5 w-3.5 shrink-0 text-muted-foreground/60' />
+                <ChevronRight className='h-3.5 w-3.5 shrink-0 text-muted-foreground/50' />
               )}
             </div>
           )
